@@ -813,6 +813,7 @@ class Overlay:
         self.active = False
         self.error = ""
         self.stage = ""
+        self.fb = 0
         self.tool = "hand"      # hand | pen | chisel | hl | er | shape
         self.mode = "hand"      # araç çubuğunda seçili düğme
         self.pen_tab = "pen"
@@ -844,12 +845,30 @@ class Overlay:
         return l
 
     def _lp(self, w, h, weight=None, m=0):
-        C = J("android.widget.LinearLayout$LayoutParams")
-        p = C(w, h) if weight is None else C(w, h, float(weight))
-        if m:
-            mm = self.dp(m)
-            p.setMargins(mm, mm, mm, mm)
-        return p
+        try:
+            C = J("android.widget.LinearLayout$LayoutParams")
+            p = C(w, h) if weight is None else C(w, h, float(weight))
+            if m:
+                mm = self.dp(m)
+                p.setMargins(mm, mm, mm, mm)
+            return p
+        except Exception:
+            traceback.print_exc()
+            return None
+
+    def _av(self, parent, child, lp=None):
+        """addView; düzen parametresi başarısızsa parametresiz dener."""
+        try:
+            if lp is None:
+                parent.addView(child)
+            else:
+                parent.addView(child, lp)
+        except Exception:
+            traceback.print_exc()
+            self.fb += 1
+            if self.fb > 4:
+                raise
+            parent.addView(child)
 
     def _bg(self, view, fill, stroke=None, r=6, sw=1):
         g = J("android.graphics.drawable.GradientDrawable")()
@@ -886,11 +905,11 @@ class Overlay:
         row = J("android.widget.LinearLayout")(self.act)
         row.setOrientation(0)
         for v in views:
-            row.addView(v, self._lp(0, self.dp(h), 1.0, 2))
+            self._av(row, v, self._lp(0, self.dp(h), 1.0, 2))
         return row
 
     def _add(self, parent, child):
-        parent.addView(child, self._lp(-1, -2))
+        self._av(parent, child, self._lp(-1, -2))
 
     def _swatch(self, col, sel, fn):
         v = J("android.view.View")(self.act)
@@ -959,7 +978,16 @@ class Overlay:
             self.active = True
         except Exception as e:
             traceback.print_exc()
-            self.error = "[%s] %s" % (self.stage, str(e)[:360])
+            where = ""
+            try:
+                fr = [f for f in traceback.extract_tb(e.__traceback__)
+                      if os.path.basename(f.filename) in
+                      ("main.py", "zekikalem.py")]
+                if fr:
+                    where = " %s:%d" % (fr[-1].name, fr[-1].lineno)
+            except Exception:
+                pass
+            self.error = "[%s |%s] %s" % (self.stage, where, str(e)[:300])
             self._remove_views()
             toast("Katman açılamadı [%s]" % self.stage)
 
@@ -1033,12 +1061,12 @@ class Overlay:
         except Exception:
             settext(title, "zeki Kalem")
         title.setOnTouchListener(self._touch(self._title_touch))
-        root.addView(title, self._lp(-1, self.dp(46)))
+        self._av(root, title, self._lp(-1, self.dp(46)))
 
         self.stage = 'küçült düğmesi'
         self.minb = self._btn(u"\u2212  k\u00fc\u00e7\u00fclt", self.toggle,
                               size=10)
-        root.addView(self.minb, self._lp(-1, self.dp(28), None, 2))
+        self._av(root, self.minb, self._lp(-1, self.dp(28), None, 2))
 
         self.stage = 'düğme satırları'
         body = J("android.widget.LinearLayout")(A)
@@ -1050,14 +1078,14 @@ class Overlay:
             self.btns[key] = b
             return b
 
-        body.addView(self._row([
+        self._av(body, self._row([
             mk("hand", "Dokun", lambda: self.select("hand")),
             mk("pen", "Kalem", lambda: self.select("pen"))]), self._lp(-1, -2))
-        body.addView(self._row([
+        self._av(body, self._row([
             mk("er", "Silgi", lambda: self.select("er")),
             mk("shape", u"\u015eekil", lambda: self.select("shape"))]),
             self._lp(-1, -2))
-        body.addView(self._row([
+        self._av(body, self._row([
             self._btn("Geri al", self.undo),
             self._btn("Temizle", self.clear)]), self._lp(-1, -2))
 
@@ -1065,12 +1093,12 @@ class Overlay:
         self.opts = J("android.widget.LinearLayout")(A)
         self.opts.setOrientation(1)
         self.opts.setVisibility(8)  # GONE
-        body.addView(self.opts, self._lp(-1, -2))
+        self._av(body, self.opts, self._lp(-1, -2))
 
-        body.addView(self._row([
+        self._av(body, self._row([
             self._btn(u"Kapat  X", self.stop, bg=PINK_I, fg=RED_I)]),
             self._lp(-1, -2))
-        root.addView(body, self._lp(-1, -2))
+        self._av(root, body, self._lp(-1, -2))
 
         self.stage = 'pencereye ekleme'
         tlp = LP(-2, -2, ptype, base, PF.TRANSLUCENT)
