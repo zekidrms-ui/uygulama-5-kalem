@@ -208,6 +208,18 @@ def get_activity():
     raise RuntimeError("Android etkinliği bulunamadı")
 
 
+def cs(text):
+    """Python metnini Java CharSequence'e çevirir (setText/makeText için)."""
+    return cast("java.lang.CharSequence", J("java.lang.String")(text))
+
+
+def settext(view, text):
+    try:
+        view.setText(cs(text))
+    except Exception:
+        view.setText(text)
+
+
 def ui(fn):
     """fn'yi Android arayüz iş parçacığında çalıştırır."""
     r = _Run(fn)
@@ -221,7 +233,7 @@ def toast(text):
 
     def f():
         T = J("android.widget.Toast")
-        T.makeText(get_activity(), text, 1).show()
+        T.makeText(get_activity(), cs(text), 1).show()
     try:
         ui(f)
     except Exception:
@@ -800,7 +812,7 @@ class Overlay:
 
     def _btn(self, text, fn, bg=LIGHT_I, fg=DARK_I, size=11):
         b = J("android.widget.Button")(self.act)
-        b.setText(text)
+        settext(b, text)
         b.setAllCaps(False)
         b.setTextSize(float(size))
         b.setTextColor(fg)
@@ -815,7 +827,7 @@ class Overlay:
 
     def _label(self, text, size=10):
         t = J("android.widget.TextView")(self.act)
-        t.setText(text)
+        settext(t, text)
         t.setTextSize(float(size))
         t.setTextColor(DARK_I)
         t.setGravity(17)
@@ -839,7 +851,7 @@ class Overlay:
 
     def _dot(self, val, maxv, sel, fn):
         t = J("android.widget.TextView")(self.act)
-        t.setText(u"\u25CF")
+        settext(t, u"\u25CF")
         t.setGravity(17)
         t.setTextColor(DARK_I)
         t.setTextSize(float(6 + 14.0 * val / maxv))
@@ -966,7 +978,7 @@ class Overlay:
                 "<b><font color='#2e7d32'>zeki</font></b><br>"
                 "<i><b><font color='#c0392b'>Kalem</font></b></i>"))
         except Exception:
-            title.setText("zeki Kalem")
+            settext(title, "zeki Kalem")
         title.setOnTouchListener(self._touch(self._title_touch))
         root.addView(title, self._lp(-1, self.dp(46)))
 
@@ -1039,10 +1051,10 @@ class Overlay:
     def toggle(self):
         if self.body.getVisibility() == 0:
             self.body.setVisibility(8)
-            self.minb.setText(u"+  a\u00e7")
+            settext(self.minb, u"+  a\u00e7")
         else:
             self.body.setVisibility(0)
-            self.minb.setText(u"\u2212  k\u00fc\u00e7\u00fclt")
+            settext(self.minb, u"\u2212  k\u00fc\u00e7\u00fclt")
 
     def _set_draw(self, on):
         """on=True: çizim penceresi dokunuşu yakalar. False: alta geçirir."""
@@ -1061,7 +1073,7 @@ class Overlay:
     def _refresh_btns(self):
         for k, b in self.btns.items():
             self._bg(b, ON_I if k == self.mode else LIGHT_I, GRAY_I, 6)
-        self.btns["pen"].setText(PEN_NAMES[self.pen_tab])
+        settext(self.btns["pen"], PEN_NAMES[self.pen_tab])
 
     def select(self, key):
         if key == "hand":
