@@ -150,6 +150,22 @@ if HAVE_JNIUS:
             super().__init__()
             self.fn = fn
 
+        @java_method("()I")
+        def hashCode(self):
+            return id(self) & 0x7FFFFFFF
+
+        @java_method("(Ljava/lang/Object;)Z")
+        def equals(self, other):
+            try:
+                return bool(other is not None and
+                            other.hashCode() == id(self) & 0x7FFFFFFF)
+            except Exception:
+                return False
+
+        @java_method("()Ljava/lang/String;")
+        def toString(self):
+            return "ZekiKalem"
+
         @java_method("()V")
         def run(self):
             try:
@@ -167,6 +183,22 @@ if HAVE_JNIUS:
             super().__init__()
             self.fn = fn
 
+        @java_method("()I")
+        def hashCode(self):
+            return id(self) & 0x7FFFFFFF
+
+        @java_method("(Ljava/lang/Object;)Z")
+        def equals(self, other):
+            try:
+                return bool(other is not None and
+                            other.hashCode() == id(self) & 0x7FFFFFFF)
+            except Exception:
+                return False
+
+        @java_method("()Ljava/lang/String;")
+        def toString(self):
+            return "ZekiKalem"
+
         @java_method("(Landroid/view/View;)V")
         def onClick(self, v):
             try:
@@ -181,6 +213,22 @@ if HAVE_JNIUS:
         def __init__(self, fn):
             super().__init__()
             self.fn = fn
+
+        @java_method("()I")
+        def hashCode(self):
+            return id(self) & 0x7FFFFFFF
+
+        @java_method("(Ljava/lang/Object;)Z")
+        def equals(self, other):
+            try:
+                return bool(other is not None and
+                            other.hashCode() == id(self) & 0x7FFFFFFF)
+            except Exception:
+                return False
+
+        @java_method("()Ljava/lang/String;")
+        def toString(self):
+            return "ZekiKalem"
 
         @java_method("(Landroid/view/View;Landroid/view/MotionEvent;)Z")
         def onTouch(self, v, e):
@@ -764,6 +812,7 @@ class Overlay:
         self.save_cb = save_cb
         self.active = False
         self.error = ""
+        self.stage = ""
         self.tool = "hand"      # hand | pen | chisel | hl | er | shape
         self.mode = "hand"      # araç çubuğunda seçili düğme
         self.pen_tab = "pen"
@@ -910,11 +959,12 @@ class Overlay:
             self.active = True
         except Exception as e:
             traceback.print_exc()
-            self.error = str(e)
+            self.error = "[%s] %s" % (self.stage, str(e)[:360])
             self._remove_views()
-            toast("Katman açılamadı: %s" % e)
+            toast("Katman açılamadı [%s]" % self.stage)
 
     def _build_inner(self):
+        self.stage = 'ekran bilgisi'
         A = self.act = get_activity()
         sdk = J("android.os.Build$VERSION").SDK_INT
         self.wm = cast("android.view.WindowManager",
@@ -924,6 +974,7 @@ class Overlay:
         self.W, self.H = int(dm.widthPixels), int(dm.heightPixels)
         self.den = float(A.getResources().getDisplayMetrics().density)
 
+        self.stage = 'bitmap'
         # Çizim bitmap'i (çok büyük ekranlarda hız için biraz küçültülür)
         self.k = min(1.0, 1920.0 / max(self.W, self.H))
         self.bw = max(1, int(self.W * self.k))
@@ -947,6 +998,7 @@ class Overlay:
                 | LP.FLAG_LAYOUT_IN_SCREEN | LP.FLAG_LAYOUT_NO_LIMITS)
         self.NT = LP.FLAG_NOT_TOUCHABLE
 
+        self.stage = 'çizim penceresi'
         # 1) Çizim penceresi (başta "Dokun" modu: dokunuşları geçirir)
         clp = LP(self.W, self.H, ptype, base | self.NT, PF.TRANSLUCENT)
         clp.gravity = 51  # TOP | LEFT
@@ -962,6 +1014,7 @@ class Overlay:
         self.wm.addView(iv, clp)
         self.canvas_view, self.canvas_lp = iv, clp
 
+        self.stage = 'araç çubuğu başlığı'
         # 2) Araç çubuğu penceresi (her zaman çizimin üstünde)
         root = J("android.widget.LinearLayout")(A)
         root.setOrientation(1)
@@ -982,10 +1035,12 @@ class Overlay:
         title.setOnTouchListener(self._touch(self._title_touch))
         root.addView(title, self._lp(-1, self.dp(46)))
 
+        self.stage = 'küçült düğmesi'
         self.minb = self._btn(u"\u2212  k\u00fc\u00e7\u00fclt", self.toggle,
                               size=10)
         root.addView(self.minb, self._lp(-1, self.dp(28), None, 2))
 
+        self.stage = 'düğme satırları'
         body = J("android.widget.LinearLayout")(A)
         body.setOrientation(1)
         self.body = body
@@ -1006,6 +1061,7 @@ class Overlay:
             self._btn("Geri al", self.undo),
             self._btn("Temizle", self.clear)]), self._lp(-1, -2))
 
+        self.stage = 'seçenek paneli'
         self.opts = J("android.widget.LinearLayout")(A)
         self.opts.setOrientation(1)
         self.opts.setVisibility(8)  # GONE
@@ -1016,6 +1072,7 @@ class Overlay:
             self._lp(-1, -2))
         root.addView(body, self._lp(-1, -2))
 
+        self.stage = 'pencereye ekleme'
         tlp = LP(-2, -2, ptype, base, PF.TRANSLUCENT)
         tlp.gravity = 51
         tlp.x = self.dp(8)
@@ -1608,14 +1665,22 @@ class ZekiKalemApp(App):
 
     def _after_overlay(self, dt):
         ov = self.overlay
+        self._tries = getattr(self, "_tries", 0) + 1
         if ov is not None and ov.active:
+            self._tries = 0
             try:
                 get_activity().moveTaskToBack(True)
             except Exception:
                 traceback.print_exc()
+        elif ov is not None and ov.error:
+            self._tries = 0
+            flash(self.root, "Katman açılamadı: %s" % ov.error[:420], 20)
+        elif self._tries < 12:
+            Clock.schedule_once(self._after_overlay, 1.0)
         else:
-            flash(self.root, "Katman açılamadı. %s" %
-                  (ov.error if ov else ""), 6)
+            self._tries = 0
+            flash(self.root, "Katman 12 saniyede açılmadı (takılmış olabilir).",
+                  8)
 
     def on_pause(self):
         return True  # arka plana geçince uygulama kapanmasın
