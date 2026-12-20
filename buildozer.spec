@@ -10,7 +10,8 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,java
 version = 26.27.01
 
-requirements = python3==3.10.12,hostpython3==3.10.12,kivy,pyjnius,android
+requirements = python3,kivy,pyjnius,android
+p4a.branch = v2024.01.21
 
 orientation = portrait
 fullscreen = 0
