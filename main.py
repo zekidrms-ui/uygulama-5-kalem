@@ -1587,8 +1587,14 @@ class Overlay:
                 c = J("android.graphics.Canvas")(comp)
                 c.drawARGB(255, 255, 255, 255)
                 c.drawBitmap(self.ink, 0.0, 0.0, None)
-                if SG is not None:
-                    note = u" (alt uygulama al\u0131namad\u0131)"
+                if SG is None:
+                    note = u" (Java s\u0131n\u0131f\u0131 yok: eski APK?)"
+                elif not SG.isActive():
+                    note = u" (ekran payla\u015f\u0131m\u0131 kapal\u0131: %s)" % str(
+                        SG.lastError() or "izin verilmedi")
+                else:
+                    note = u" (kare al\u0131namad\u0131: %s)" % str(
+                        SG.lastError() or "bo\u015f kare")
             name = "zekikalem_%s.png" % time.strftime("%Y%m%d_%H%M%S")
             where = save_bitmap(comp, name)
             comp.recycle()
