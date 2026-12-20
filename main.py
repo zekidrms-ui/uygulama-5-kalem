@@ -829,6 +829,8 @@ class Overlay:
         self.wm = None
         self.canvas_view = None
         self.tb_view = None
+        self._err_shown = False
+        self._seen = False
 
     # ---- küçük yardımcılar ------------------------------------------------
     def dp(self, v):
@@ -1038,6 +1040,12 @@ class Overlay:
         iv = J("android.widget.ImageView")(A)
         iv.setImageBitmap(self.ink)
         iv.setScaleType(J("android.widget.ImageView$ScaleType").FIT_XY)
+        try:
+            # LAYER_TYPE_SOFTWARE: bitmap'e Canvas ile çizilenler donanım
+            # önbelleğinde takılı kalmasın, her invalidate'te yeniden görünsün.
+            iv.setLayerType(1, None)
+        except Exception:
+            traceback.print_exc()
         iv.setOnTouchListener(self._touch(self.on_ink))
         self.wm.addView(iv, clp)
         self.canvas_view, self.canvas_lp = iv, clp
@@ -1152,8 +1160,9 @@ class Overlay:
                 lp.flags = lp.flags | self.NT
                 lp.alpha = 0.8
             self.wm.updateViewLayout(self.canvas_view, lp)
-        except Exception:
+        except Exception as e:
             traceback.print_exc()
+            toast(u"Kalem modu a\u00e7\u0131lamad\u0131: %s" % str(e)[:150])
 
     def _refresh_btns(self):
         for k, b in self.btns.items():
@@ -1261,14 +1270,24 @@ class Overlay:
 
     # ---- çizim motoru ------------------------------------------------------
     def on_ink(self, e):
-        a = e.getActionMasked()
-        x, y = e.getX() * self.k, e.getY() * self.k
-        if a == 0:
-            self._down(x, y)
-        elif a == 2:
-            self._move(x, y)
-        elif a in (1, 3):
-            self._up(x, y)
+        try:
+            a = e.getActionMasked()
+            x, y = e.getX() * self.k, e.getY() * self.k
+            if a == 0:
+                if not self._seen and self.tool != "hand":
+                    self._seen = True
+                    toast(u"Kalem dokunu\u015fu al\u0131yor")
+                self._down(x, y)
+            elif a == 2:
+                self._move(x, y)
+            elif a in (1, 3):
+                self._up(x, y)
+        except Exception as ex:
+            traceback.print_exc()
+            self.cur = None
+            if not self._err_shown:
+                self._err_shown = True
+                toast(u"\u00c7izim hatas\u0131: %s" % str(ex)[:200])
         return True
 
     def _pt(self, s):
@@ -1300,8 +1319,9 @@ class Overlay:
 
     def _down(self, x, y):
         tool = self.tool
-        if tool == "hand" or self.cur is not None:
+        if tool == "hand":
             return
+        self.cur = None  # önceki vuruş yarım kaldıysa temizle
         key = "pen" if tool == "shape" else tool
         cfg = self.settings[key]
         w = self.dp(cfg["size"]) * self.k
@@ -1444,6 +1464,10 @@ class Overlay:
         self._refresh()
 
     def _refresh(self):
+        try:
+            self.ink.setPixel(0, 0, self.ink.getPixel(0, 0))  # değişti işareti
+        except Exception:
+            pass
         try:
             self.canvas_view.invalidate()
         except Exception:
