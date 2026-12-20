@@ -20,10 +20,11 @@ import json
 import os
 import copy
 import time
+import threading
 import traceback
 from math import hypot, radians, cos, sin, atan2, pi
 from kivy.app import App
-from kivy.clock import Clock
+from kivy.clock import Clock, mainthread
 from kivy.core.window import Window
 from kivy.utils import platform
 from kivy.uix.floatlayout import FloatLayout
@@ -355,6 +356,16 @@ def publish_png(path, name):
         except Exception:
             traceback.print_exc()
     return path
+
+
+def grab_class():
+    """Ekran yakalama yardımcısı (Java). Yoksa (ör. Pydroid) None döner."""
+    if not HAVE_JNIUS:
+        return None
+    try:
+        return autoclass("com.ornek.zekikalem.ScreenGrab")
+    except Exception:
+        return None
 
 
 class Board(StencilView):  # çizim tahta dışına taşmaz
@@ -839,6 +850,7 @@ class Overlay:
         self._err_shown = ""
         self._seen = False
         self._dr = None
+        self._shooting = False
 
     # ---- küçük yardımcılar ------------------------------------------------
     def dp(self, v):
@@ -888,7 +900,7 @@ class Overlay:
             g.setStroke(max(1, self.dp(sw)), stroke)
         view.setBackground(g)
 
-    def _btn(self, text, fn, bg=LIGHT_I, fg=DARK_I, size=11):
+    def _btn(self, text, fn, bg=LIGHT_I, fg=DARK_I, size=10):
         b = J("android.widget.Button")(self.act)
         settext(b, text)
         b.setAllCaps(False)
@@ -911,7 +923,7 @@ class Overlay:
         t.setGravity(17)
         return t
 
-    def _row(self, views, h=38):
+    def _row(self, views, h=30):
         row = J("android.widget.LinearLayout")(self.act)
         row.setOrientation(0)
         for v in views:
@@ -932,7 +944,7 @@ class Overlay:
         settext(t, u"\u25CF")
         t.setGravity(17)
         t.setTextColor(DARK_I)
-        t.setTextSize(float(6 + 14.0 * val / maxv))
+        t.setTextSize(float(4 + 9.0 * val / maxv))
         self._bg(t, ON_I if sel else WHITE_I, BLUE_I if sel else GRAY_I, 5, 1)
         self._onclick(t, fn)
         return t
@@ -956,6 +968,13 @@ class Overlay:
         return "ok"
 
     def stop(self):
+        try:
+            SG = grab_class()
+            if SG is not None:
+                SG.stopService(get_activity())
+        except Exception:
+            traceback.print_exc()
+
         def f():
             self._remove_views()
             self.active = False
@@ -1064,12 +1083,12 @@ class Overlay:
         root.setOrientation(1)
         p = self.dp(6)
         root.setPadding(p, p, p, p)
-        root.setMinimumWidth(self.dp(176))
+        root.setMinimumWidth(self.dp(140))
         self._bg(root, WHITE_I, ORANGE_I, 10, 2)
 
         title = J("android.widget.TextView")(A)
         title.setGravity(17)
-        title.setTextSize(15.0)
+        title.setTextSize(13.0)
         try:
             title.setText(J("android.text.Html").fromHtml(
                 "<b><font color='#2e7d32'>zeki</font></b><br>"
@@ -1077,12 +1096,12 @@ class Overlay:
         except Exception:
             settext(title, "zeki Kalem")
         title.setOnTouchListener(self._touch(self._title_touch))
-        self._av(root, title, self._lp(-1, self.dp(46)))
+        self._av(root, title, self._lp(-1, self.dp(38)))
 
         self.stage = 'küçült düğmesi'
         self.minb = self._btn(u"\u2212  k\u00fc\u00e7\u00fclt", self.toggle,
                               size=10)
-        self._av(root, self.minb, self._lp(-1, self.dp(28), None, 2))
+        self._av(root, self.minb, self._lp(-1, self.dp(24), None, 2))
 
         self.stage = 'düğme satırları'
         body = J("android.widget.LinearLayout")(A)
@@ -1117,7 +1136,8 @@ class Overlay:
         self._av(root, body, self._lp(-1, -2))
 
         self.stage = 'pencereye ekleme'
-        tlp = LP(-2, -2, ptype, base, PF.TRANSLUCENT)
+        # Sabit genişlik: ağırlıklı satırlar wrap_content'te ekranı doldurur
+        tlp = LP(self.dp(150), -2, ptype, base, PF.TRANSLUCENT)
         tlp.gravity = 51
         tlp.x = self.dp(8)
         tlp.y = self.dp(90)
@@ -1220,14 +1240,14 @@ class Overlay:
                      ("hl", "Fosforlu"))
             self._add(o, self._row([
                 self._btn(n, lambda kk=k: self.set_tab(kk),
-                          bg=ON_I if k == tab else LIGHT_I, size=10)
-                for k, n in names], h=34))
+                          bg=ON_I if k == tab else LIGHT_I, size=9)
+                for k, n in names], h=26))
             cur = tuple(st[tab]["color"])
             for i in (0, 4):
                 self._add(o, self._row([
                     self._swatch(c, tuple(c) == cur,
                                  lambda c=c: self.pick_color(c))
-                    for c in PALETTE[i:i + 4]], h=34))
+                    for c in PALETTE[i:i + 4]], h=26))
         elif mode == "er":
             key = "er"
         elif mode == "shape":
@@ -1235,7 +1255,7 @@ class Overlay:
                 self._add(o, self._row([
                     self._btn(n, lambda kk=k: self.pick_shape(kk),
                               bg=ON_I if self.shape == k else LIGHT_I)
-                    for k, n in SHAPES[i:i + 2]], h=36))
+                    for k, n in SHAPES[i:i + 2]], h=28))
             self._add(o, self._label(u"Renk ve kal\u0131nl\u0131k: Ke\u00e7eli kalem"))
 
         if key:
@@ -1244,7 +1264,7 @@ class Overlay:
             self._add(o, self._row([
                 self._dot(v, maxv, v == cur_s,
                           lambda v=v, kk=key: self.pick_size(kk, v))
-                for v in SIZES[key]], h=36))
+                for v in SIZES[key]], h=28))
             name = u"Silgi boyutu" if key == "er" else u"Kal\u0131nl\u0131k"
             self._add(o, self._label("%s: %d" % (name, cur_s)))
         if key == "chisel":
@@ -1253,7 +1273,7 @@ class Overlay:
             self._add(o, self._row([
                 self._btn(u"%d\u00b0" % a, lambda a=a: self.pick_angle(a),
                           bg=ON_I if a == ang else LIGHT_I, size=10)
-                for a in (0, 45, 90, 135)], h=34))
+                for a in (0, 45, 90, 135)], h=26))
         o.setVisibility(0)
 
     def pick_color(self, c):
@@ -1516,24 +1536,68 @@ class Overlay:
             self._redraw_all()
 
     # ---- ekran görüntüsü ----------------------------------------------------
+    def _set_visible(self, show):
+        """Araç çubuğu ve çizim penceresini gizler/gösterir (UI iş parçacığı)."""
+        v = 0 if show else 4  # VISIBLE / INVISIBLE
+
+        def f():
+            for name in ("canvas_view", "tb_view"):
+                w = getattr(self, name, None)
+                if w is not None:
+                    try:
+                        w.setVisibility(v)
+                    except Exception:
+                        traceback.print_exc()
+        ui(f)
+
     def screenshot(self):
-        """O ana kadar çizilenleri beyaz zemin üzerine PNG olarak kaydeder."""
+        """Alttaki uygulama + çizdikleriniz birlikte PNG olarak kaydedilir.
+        (Ekran paylaşımı izni verilmediyse: yalnızca çizimler, beyaz zeminde.)"""
+        if not self.strokes:
+            toast(u"Hen\u00fcz bir \u015fey yazmad\u0131n\u0131z")
+            return
+        if self._shooting:
+            return
+        self._shooting = True
+        # Bekleme gerektiği için arayüzü kilitlememek adına ayrı iş parçacığı
+        threading.Thread(target=self._shoot, daemon=True).start()
+
+    def _shoot(self):
         try:
-            if not self.strokes:
-                toast(u"Hen\u00fcz bir \u015fey yazmad\u0131n\u0131z")
-                return
-            comp = J("android.graphics.Bitmap").createBitmap(
-                self.bw, self.bh, self.Cfg.ARGB_8888)
-            c = J("android.graphics.Canvas")(comp)
-            c.drawARGB(255, 255, 255, 255)
-            c.drawBitmap(self.ink, 0.0, 0.0, None)
+            SG = grab_class()
+            shot = None
+            if SG is not None and SG.isActive():
+                self._set_visible(False)      # araç çubuğu + mürekkep gizli
+                try:
+                    time.sleep(0.35)          # alttaki uygulamanın temiz karesi
+                    shot = SG.grab()
+                finally:
+                    self._set_visible(True)
+
+            comp = None
+            if shot is not None:
+                sw, sh = int(shot.getWidth()), int(shot.getHeight())
+                if abs(float(sw) / sh - float(self.bw) / self.bh) < 0.02:
+                    comp = SG.compose(shot, self.ink)   # alt uygulama + yazı
+                shot.recycle()
+            note = ""
+            if comp is None:
+                comp = J("android.graphics.Bitmap").createBitmap(
+                    self.bw, self.bh, self.Cfg.ARGB_8888)
+                c = J("android.graphics.Canvas")(comp)
+                c.drawARGB(255, 255, 255, 255)
+                c.drawBitmap(self.ink, 0.0, 0.0, None)
+                if SG is not None:
+                    note = u" (alt uygulama al\u0131namad\u0131)"
             name = "zekikalem_%s.png" % time.strftime("%Y%m%d_%H%M%S")
             where = save_bitmap(comp, name)
             comp.recycle()
-            toast(u"Kaydedildi: %s" % where)
+            toast(u"Kaydedildi: %s%s" % (where, note))
         except Exception as e:
             traceback.print_exc()
             toast(u"Kaydedilemedi: %s" % e)
+        finally:
+            self._shooting = False
 
 
 class Toolbar(BoxLayout):
@@ -1729,6 +1793,59 @@ class ZekiKalemApp(App):
             flash(self.root, "Bu özellik yalnızca Android'de (Pydroid 3) "
                              "çalışır.")
             return
+        # Alttaki uygulamayı da ekran görüntüsüne katmak için ekran paylaşımı
+        # izni gerekir. Önce "üzerinde göster" izni tamamlanmış olmalı.
+        SG = grab_class()
+        try:
+            can_draw = bool(J("android.provider.Settings").canDrawOverlays(
+                get_activity()))
+        except Exception:
+            can_draw = False
+        if SG is not None and can_draw and not SG.isActive():
+            if self._ask_capture(SG):
+                return
+        self._start_overlay_now()
+
+    def _ask_capture(self, SG):
+        """Sistemin 'ekranı yayınla' penceresini açar. True: bekleniyor."""
+        try:
+            from android import activity as p4a_act
+        except Exception:
+            return False
+
+        def on_result(req, res, data):
+            if req != 7311:
+                return
+            try:
+                p4a_act.unbind(on_activity_result=on_result)
+            except Exception:
+                pass
+            ok = (res == -1 and data is not None)
+            if ok:
+                try:
+                    SG.startService(get_activity(), res, data)
+                except Exception:
+                    traceback.print_exc()
+                    ok = False
+            self._capture_answered(ok)
+
+        try:
+            p4a_act.bind(on_activity_result=on_result)
+            SG.ask(get_activity())
+            return True
+        except Exception:
+            traceback.print_exc()
+            return False
+
+    @mainthread
+    def _capture_answered(self, ok):
+        if not ok:
+            flash(self.root, "Ekran paylaşımına izin verilmedi: ekran "
+                             "görüntüsünde alttaki uygulama olmaz, yalnızca "
+                             "yazdıklarınız kaydedilir.", 5)
+        Clock.schedule_once(lambda dt: self._start_overlay_now(), 0.6)
+
+    def _start_overlay_now(self):
         try:
             if self.overlay is None:
                 self.overlay = Overlay(self.settings, self.save_settings)
@@ -1739,7 +1856,7 @@ class ZekiKalemApp(App):
             return
         if r == "izin":
             flash(self.root,
-                  "Açılan ekranda Pydroid 3 için 'Diğer uygulamaların "
+                  "Açılan ekranda Zeki Kalem için 'Diğer uygulamaların "
                   "üzerinde göster' iznini açın, geri dönüp tekrar "
                   "'Her yerde'ye basın.", 8)
             return
@@ -1782,6 +1899,13 @@ class ZekiKalemApp(App):
     def on_stop(self):
         if self.overlay is not None and self.overlay.active:
             self.overlay.stop()
+        else:
+            try:
+                SG = grab_class()
+                if SG is not None:
+                    SG.stopService(get_activity())
+            except Exception:
+                traceback.print_exc()
 
     # ---- ayarlar ------------------------------------------------------------
     def load_settings(self):

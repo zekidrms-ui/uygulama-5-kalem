@@ -9,7 +9,8 @@ package.domain = com.ornek
 
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json
-source.exclude_dirs = .github, .buildozer, bin, .git
+source.exclude_dirs = .github, .buildozer, bin, .git, javasrc
+source.exclude_patterns = p4a_hook.py
 
 version = 1.0.0
 
@@ -21,13 +22,18 @@ orientation = all
 fullscreen = 0
 
 # Android izinleri: çizim uygulaması için izin gerekmez
-android.permissions = SYSTEM_ALERT_WINDOW,WRITE_EXTERNAL_STORAGE
+android.permissions = SYSTEM_ALERT_WINDOW,WRITE_EXTERNAL_STORAGE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MEDIA_PROJECTION
 
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
+
+# Ekran görüntüsünde alttaki uygulamayı da yakalamak için (MediaProjection):
+# Java kaynakları + manifeste servisi ekleyen p4a kancası
+android.add_src = javasrc
+p4a.hook = p4a_hook.py
 android.allow_backup = True
 
 # Uygulama ikonu için bir PNG koyup alttaki satırın başındaki # işaretini kaldırın
