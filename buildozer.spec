@@ -28,7 +28,7 @@ android.accept_sdk_license = True
 android.permissions = SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PROJECTION, POST_NOTIFICATIONS, WRITE_EXTERNAL_STORAGE
 
 # Java kaynakları: java/com/ornek/zekikalem/ScreenGrab.java ve CaptureService.java
-android.add_src = java
+android.add_src = javasrc
 
 # Ekran yakalama servisi <application> içine eklenir (manifest_extra.xml)
 android.extra_manifest_application_xml = manifest_extra.xml
