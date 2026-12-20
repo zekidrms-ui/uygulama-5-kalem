@@ -129,6 +129,13 @@ def argb(r, g, b, a=1.0):
     return v - (1 << 32) if v >= (1 << 31) else v
 
 
+def argb4(r, g, b, a=1.0):
+    """setARGB için (a, r, g, b) tamsayıları. Paint.setColor hem int hem
+    long (ColorLong) alır; pyjnius negatif int'i long sanıp rengi bozuyordu."""
+    return (int(round(a * 255)), int(round(r * 255)),
+            int(round(g * 255)), int(round(b * 255)))
+
+
 ORANGE_I = argb(0.91, 0.31, 0.05)
 LIGHT_I = argb(0.95, 0.95, 0.95)
 ON_I = argb(0.76, 0.87, 1.0)
@@ -1309,21 +1316,21 @@ class Overlay:
         t = s["tool"]
         if t == "chisel":
             P.setStyle(self.Style.FILL)
-            P.setColor(argb(*s["col"]))
+            P.setARGB(*argb4(*s["col"]))
         else:
             P.setStyle(self.Style.STROKE)
             P.setStrokeWidth(float(s["w"]))
             P.setStrokeJoin(self.Join.ROUND)
             if t == "hl":
                 P.setStrokeCap(self.Cap.BUTT)
-                P.setColor(argb(*s["col"], a=0.35))
+                P.setARGB(*argb4(*s["col"], a=0.35))
             elif t == "er":
                 P.setStrokeCap(self.Cap.ROUND)
-                P.setColor(argb(0, 0, 0))
+                P.setARGB(255, 0, 0, 0)
                 P.setXfermode(self.PDXfer(self.PDMode.CLEAR))
             else:
                 P.setStrokeCap(self.Cap.ROUND)
-                P.setColor(argb(*s["col"]))
+                P.setARGB(*argb4(*s["col"]))
         s["paint"] = P
         return P
 
@@ -1518,7 +1525,7 @@ class Overlay:
             comp = J("android.graphics.Bitmap").createBitmap(
                 self.bw, self.bh, self.Cfg.ARGB_8888)
             c = J("android.graphics.Canvas")(comp)
-            c.drawColor(WHITE_I)
+            c.drawARGB(255, 255, 255, 255)
             c.drawBitmap(self.ink, 0.0, 0.0, None)
             name = "zekikalem_%s.png" % time.strftime("%Y%m%d_%H%M%S")
             where = save_bitmap(comp, name)
