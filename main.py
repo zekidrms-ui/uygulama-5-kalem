@@ -829,8 +829,9 @@ class Overlay:
         self.wm = None
         self.canvas_view = None
         self.tb_view = None
-        self._err_shown = False
+        self._err_shown = ""
         self._seen = False
+        self._dr = None
 
     # ---- küçük yardımcılar ------------------------------------------------
     def dp(self, v):
@@ -1041,8 +1042,8 @@ class Overlay:
         iv.setImageBitmap(self.ink)
         iv.setScaleType(J("android.widget.ImageView$ScaleType").FIT_XY)
         try:
-            # LAYER_TYPE_SOFTWARE: bitmap'e Canvas ile çizilenler donanım
-            # önbelleğinde takılı kalmasın, her invalidate'te yeniden görünsün.
+            # LAYER_TYPE_SOFTWARE: bitmap'e Canvas ile çizilenler her
+            # invalidate'te kesin görünsün.
             iv.setLayerType(1, None)
         except Exception:
             traceback.print_exc()
@@ -1279,15 +1280,24 @@ class Overlay:
                     toast(u"Kalem dokunu\u015fu al\u0131yor")
                 self._down(x, y)
             elif a == 2:
+                # Android hareketleri gruplar: aradaki noktaları da işle
+                if self.tool in ("pen", "er", "chisel"):
+                    k = self.k
+                    for i in range(e.getHistorySize()):
+                        self._move(e.getHistoricalX(i) * k,
+                                   e.getHistoricalY(i) * k, False)
                 self._move(x, y)
+                if self._dr is not None:  # son nokta eşiğin altında kaldıysa
+                    self._refresh()
             elif a in (1, 3):
                 self._up(x, y)
         except Exception as ex:
             traceback.print_exc()
             self.cur = None
-            if not self._err_shown:
-                self._err_shown = True
-                toast(u"\u00c7izim hatas\u0131: %s" % str(ex)[:200])
+            msg = "[%s] %s" % (self.tool, str(ex)[:200])
+            if msg != self._err_shown:  # her farklı hatayı bir kez göster
+                self._err_shown = msg
+                toast(u"\u00c7izim hatas\u0131: %s" % msg)
         return True
 
     def _pt(self, s):
@@ -1337,9 +1347,10 @@ class Overlay:
             self.snap = self.ink.copy(self.Cfg.ARGB_8888, True)
         elif tool in ("pen", "er"):
             self.cv.drawPoint(float(x), float(y), self._pt(s))
+            self._dirty(x, y, x, y, w)
         self._refresh()
 
-    def _move(self, x, y):
+    def _move(self, x, y, refresh=True):
         s = self.cur
         if s is None:
             return
@@ -1351,17 +1362,20 @@ class Overlay:
             sx, sy = s["sm"]
             nx, ny = sx + (x - sx) * 0.5, sy + (y - sy) * 0.5  # yumuşatma
             lx, ly = s["pts"][-1]
-            if hypot(nx - lx, ny - ly) < self.dp(2) * self.k:
+            if hypot(nx - lx, ny - ly) < self.dp(1) * self.k:
                 return
             s["sm"] = (nx, ny)
             s["pts"].append((nx, ny))
+            if t in ("pen", "er", "chisel"):
+                self._dirty(lx, ly, nx, ny, s["w"])
             if t in ("pen", "er"):
                 self._seg_quad(s)
             elif t == "chisel":
                 self._seg_chisel(s, s["pts"][-2], s["pts"][-1])
             else:  # hl
                 self._live_full(s)
-        self._refresh()
+        if refresh:
+            self._refresh()
 
     def _up(self, x, y):
         s = self.cur
@@ -1463,13 +1477,24 @@ class Overlay:
             self._render(s)
         self._refresh()
 
+    def _dirty(self, x0, y0, x1, y1, w):
+        pad = w + self.dp(4) * self.k
+        r = (min(x0, x1) - pad, min(y0, y1) - pad,
+             max(x0, x1) + pad, max(y0, y1) + pad)
+        d = self._dr
+        self._dr = r if d is None else (min(d[0], r[0]), min(d[1], r[1]),
+                                        max(d[2], r[2]), max(d[3], r[3]))
+
     def _refresh(self):
+        d, self._dr = self._dr, None
         try:
-            self.ink.setPixel(0, 0, self.ink.getPixel(0, 0))  # değişti işareti
-        except Exception:
-            pass
-        try:
-            self.canvas_view.invalidate()
+            if d is None:
+                self.canvas_view.invalidate()
+            else:
+                f = 1.0 / self.k
+                self.canvas_view.invalidate(
+                    max(0, int(d[0] * f)), max(0, int(d[1] * f)),
+                    int(d[2] * f) + 1, int(d[3] * f) + 1)
         except Exception:
             pass
 
@@ -1721,6 +1746,10 @@ class ZekiKalemApp(App):
         if ov is not None and ov.active:
             self._tries = 0
             try:
+                Clock._max_fps = 5  # gizli Kivy penceresi işlemciyi/GIL'i yemesin
+            except Exception:
+                pass
+            try:
                 get_activity().moveTaskToBack(True)
             except Exception:
                 traceback.print_exc()
@@ -1738,7 +1767,10 @@ class ZekiKalemApp(App):
         return True  # arka plana geçince uygulama kapanmasın
 
     def on_resume(self):
-        pass
+        try:
+            Clock._max_fps = 60
+        except Exception:
+            pass
 
     def on_stop(self):
         if self.overlay is not None and self.overlay.active:
