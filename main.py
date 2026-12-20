@@ -1802,6 +1802,8 @@ class ZekiKalemApp(App):
         # Alttaki uygulamayı da ekran görüntüsüne katmak için ekran paylaşımı
         # izni gerekir. Önce "üzerinde göster" izni tamamlanmış olmalı.
         SG = grab_class()
+        if SG is None:
+            toast(u"TEŞHİS: ekran yakalama modülü (Java) pakette yok")
         try:
             can_draw = bool(J("android.provider.Settings").canDrawOverlays(
                 get_activity()))
@@ -1816,7 +1818,8 @@ class ZekiKalemApp(App):
         """Sistemin 'ekranı yayınla' penceresini açar. True: bekleniyor."""
         try:
             from android import activity as p4a_act
-        except Exception:
+        except Exception as e:
+            toast(u"TEŞHİS: android.activity yok: %s" % e)
             return False
 
         def on_result(req, res, data):
@@ -1827,11 +1830,14 @@ class ZekiKalemApp(App):
             except Exception:
                 pass
             ok = (res == -1 and data is not None)
+            if not ok:
+                toast(u"TEŞHİS: izin sonucu=%s (iptal/verilmedi)" % res)
             if ok:
                 try:
                     SG.startService(get_activity(), res, data)
-                except Exception:
+                except Exception as e:
                     traceback.print_exc()
+                    toast(u"TEŞHİS: servis başlatılamadı: %s" % str(e)[:200])
                     ok = False
             self._capture_answered(ok)
 
@@ -1839,12 +1845,26 @@ class ZekiKalemApp(App):
             p4a_act.bind(on_activity_result=on_result)
             SG.ask(get_activity())
             return True
-        except Exception:
+        except Exception as e:
             traceback.print_exc()
+            toast(u"TEŞHİS: izin penceresi açılamadı: %s" % str(e)[:200])
             return False
+
+    def _check_capture(self, dt):
+        try:
+            SG = grab_class()
+            if SG.isActive():
+                toast(u"TEŞHİS: ekran yakalama AÇIK")
+            else:
+                toast(u"TEŞHİS: ekran yakalama KAPALI: %s" %
+                      str(SG.lastError() or "hata yok, servis başlamadı"))
+        except Exception as e:
+            toast(u"TEŞHİS: kontrol hatası: %s" % e)
 
     @mainthread
     def _capture_answered(self, ok):
+        if ok:
+            Clock.schedule_once(self._check_capture, 1.2)
         if not ok:
             flash(self.root, "Ekran paylaşımına izin verilmedi: ekran "
                              "görüntüsünde alttaki uygulama olmaz, yalnızca "
