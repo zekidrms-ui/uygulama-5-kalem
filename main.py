@@ -2120,10 +2120,14 @@ class Overlay:
                     self._set_visible(True)
 
             comp = None
+            tag = ""   # dosya adına yazılan teşhis kodu (boşsa her şey tamam)
             if shot is not None:
                 sw, sh = int(shot.getWidth()), int(shot.getHeight())
-                if abs(float(sw) / sh - float(self.bw) / self.bh) < 0.02:
+                # Küçük oran farkı sorun değil: compose() yazıyı kareye ölçekler.
+                if abs(float(sw) / sh - float(self.bw) / self.bh) < 0.12:
                     comp = SG.compose(shot, self.ink)   # alt uygulama + yazı
+                else:
+                    tag = "oran%dx%d" % (sw, sh)
                 shot.recycle()
             note = ""
             if comp is None:
@@ -2132,17 +2136,24 @@ class Overlay:
                 c = J("android.graphics.Canvas")(comp)
                 c.drawARGB(255, 255, 255, 255)
                 c.drawBitmap(self.ink, 0.0, 0.0, None)
+                import re
                 if not use_app:
                     note = ""
+                    tag = "ayar-beyaz"
                 elif SG is None:
                     note = u" (Java s\u0131n\u0131f\u0131 yok: eski APK?)"
+                    tag = "javayok"
                 elif not SG.isActive():
-                    note = u" (ekran payla\u015f\u0131m\u0131 kapal\u0131: %s)" % str(
-                        SG.lastError() or "izin verilmedi")
-                else:
-                    note = u" (kare al\u0131namad\u0131: %s)" % str(
-                        SG.lastError() or "bo\u015f kare")
-            name = "zekikalem_%s.png" % time.strftime("%Y%m%d_%H%M%S")
+                    e = str(SG.lastError() or "izin verilmedi")
+                    note = u" (ekran payla\u015f\u0131m\u0131 kapal\u0131: %s)" % e
+                    tag = "paylasimkapali-" + re.sub(r"[^A-Za-z0-9]", "", e)[:30]
+                elif not tag:
+                    e = str(SG.lastError() or "bos kare")
+                    note = u" (kare al\u0131namad\u0131: %s)" % e
+                    tag = "kareyok-" + re.sub(r"[^A-Za-z0-9]", "", e)[:30]
+            # Arka planda uyarı (toast) görünmeyebilir: nedeni dosya adına yaz.
+            name = "zekikalem_%s%s.png" % (
+                time.strftime("%Y%m%d_%H%M%S"), ("_" + tag) if tag else "")
             where = save_bitmap(comp, name)
             comp.recycle()
             toast(u"Kaydedildi: %s%s" % (where, note))
