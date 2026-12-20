@@ -42,9 +42,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-v3-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            buildozer-v3-
+          key: buildozer-v4-${{ hashFiles('buildozer.spec') }}
 
       # 1. deneme: Android SDK'yı indirtmek için. Ön sürüm build-tools
       # yüzünden hata verebilir, bu normal, bir sonraki adım düzeltir.
@@ -63,6 +61,13 @@ jobs:
 
       - name: APK derle
         run: buildozer -v android debug
+
+      - name: Manifest kontrolü (CaptureService var mı?)
+        if: always()
+        run: |
+          M=$(find .buildozer -name AndroidManifest.xml -path "*dists*" -not -path "*/build/*" | head -n 1)
+          echo "manifest: $M"
+          grep -n -B1 -A4 "CaptureService" "$M" || echo "!!! CaptureService MANIFESTE EKLENMEMİŞ"
 
       - name: APK dosyasını yükle
         uses: actions/upload-artifact@v4
