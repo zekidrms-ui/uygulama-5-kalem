@@ -40,6 +40,9 @@ from kivy.graphics import (Color, Line, Rectangle, RoundedRectangle, Quad,
 from kivy.metrics import dp
 
 APP_NAME = "Zeki Kalem"
+VERSION = "26.27.01"
+AUTHOR = "Zeki Durmuş"
+PSCALE = (0.85, 1.0, 1.2)   # Her yerde panel boyutu çarpanları
 
 ORANGE = (0.91, 0.31, 0.05, 1)
 LIGHT = (0.95, 0.95, 0.95, 1)
@@ -57,11 +60,11 @@ PALETTE = [
     (0.60, 0.20, 0.80),  # mor
     (1.00, 0.90, 0.10),  # sarı
 ]
-SIZES = {
-    "pen":    [1, 2, 3, 5, 8, 12],
-    "chisel": [2, 3, 5, 7, 10, 14],
-    "hl":     [3, 5, 8, 12, 18, 26],
-    "er":     [8, 16, 28, 42, 60, 90],
+SIZE_RANGE = {          # kaydırıcı sınırları (dp)
+    "pen":    (1, 14),
+    "chisel": (2, 16),
+    "hl":     (3, 30),
+    "er":     (8, 90),
 }
 DEFAULTS = {
     "pen":    {"size": 3,  "color": PALETTE[4]},
@@ -69,6 +72,9 @@ DEFAULTS = {
     "hl":     {"size": 8,  "color": PALETTE[7]},
     "er":     {"size": 28},
     "board":  {"color": (1, 1, 1)},
+    # "Her yerde" paneli: psize 0/1/2 = küçük/orta/büyük, alpha = saydamlık,
+    # shot = ekran görüntüsü: "app" (alt uygulamayla) | "white" (beyaz zemin)
+    "overlay": {"psize": 1, "alpha": 1.0, "shot": "app"},
 }
 BOARD_COLORS = [("Beyaz", (1, 1, 1), (0, 0, 0, 1)),
                 ("Siyah", (0.05, 0.05, 0.05), (1, 1, 1, 1)),
@@ -76,6 +82,89 @@ BOARD_COLORS = [("Beyaz", (1, 1, 1), (0, 0, 0, 1)),
 PEN_NAMES = {"pen": "Kalem", "chisel": "Dolma", "hl": "Fosforlu"}
 SHAPES = [("line", "Çizgi"), ("arrow", "Ok"), ("rect", "Dikdörtgen"),
           ("oval", "Daire")]
+
+
+# --------------------------------------------------------------------------
+#  SİMGELER: yazı tipine bağlı değil, çizgilerle çizilir (boş kare çıkmaz).
+#  Koordinatlar 0..1 aralığında, y aşağı doğru.
+#  L: açık çizgi   P: kapalı çokgen   O: elips (x, y, genişlik, yükseklik)
+# --------------------------------------------------------------------------
+def _arc(cx, cy, r, a0, a1, n=16):
+    out = []
+    for i in range(n + 1):
+        a = radians(a0 + (a1 - a0) * i / float(n))
+        out.append((cx + r * cos(a), cy + r * sin(a)))
+    return out
+
+
+def _gear_pts():
+    pts = []
+    for i in range(8):
+        c = i * 45.0
+        for da, r in ((-15, 0.33), (-8, 0.45), (8, 0.45), (15, 0.33)):
+            a = radians(c + da)
+            pts.append((0.5 + r * cos(a), 0.5 + r * sin(a)))
+    return pts
+
+
+ICONS = {
+    "hand": [("P", [(0.28, 0.10), (0.28, 0.82), (0.45, 0.66), (0.58, 0.92),
+                    (0.70, 0.86), (0.57, 0.61), (0.80, 0.59)])],
+    "pen": [("P", [(0.14, 0.86), (0.22, 0.60), (0.68, 0.14), (0.86, 0.32),
+                   (0.40, 0.78)]),
+            ("L", [(0.22, 0.60), (0.40, 0.78)]),
+            ("L", [(0.56, 0.26), (0.74, 0.44)])],
+    "eraser": [("P", [(0.18, 0.66), (0.61, 0.23), (0.82, 0.44), (0.39, 0.87)]),
+               ("L", [(0.34, 0.50), (0.55, 0.71)]),
+               ("L", [(0.50, 0.92), (0.90, 0.92)])],
+    "shape": [("P", [(0.10, 0.40), (0.56, 0.40), (0.56, 0.86), (0.10, 0.86)]),
+              ("O", (0.44, 0.12, 0.44, 0.44))],
+    "s_line": [("L", [(0.16, 0.84), (0.84, 0.16)])],
+    "s_arrow": [("L", [(0.16, 0.84), (0.84, 0.16)]),
+                ("L", [(0.48, 0.16), (0.84, 0.16), (0.84, 0.52)])],
+    "s_rect": [("P", [(0.14, 0.26), (0.86, 0.26), (0.86, 0.74), (0.14, 0.74)])],
+    "s_oval": [("O", (0.12, 0.24, 0.76, 0.52))],
+    "undo": [("L", _arc(0.50, 0.58, 0.30, 30, -180)),
+             ("L", [(0.06, 0.46), (0.20, 0.64), (0.36, 0.46)])],
+    "trash": [("L", [(0.16, 0.26), (0.84, 0.26)]),
+              ("L", [(0.38, 0.26), (0.38, 0.14), (0.62, 0.14), (0.62, 0.26)]),
+              ("P", [(0.24, 0.26), (0.30, 0.88), (0.70, 0.88), (0.76, 0.26)]),
+              ("L", [(0.42, 0.40), (0.43, 0.74)]),
+              ("L", [(0.58, 0.40), (0.57, 0.74)])],
+    "globe": [("O", (0.12, 0.12, 0.76, 0.76)),
+              ("O", (0.34, 0.12, 0.32, 0.76)),
+              ("L", [(0.12, 0.50), (0.88, 0.50)]),
+              ("L", [(0.20, 0.30), (0.80, 0.30)]),
+              ("L", [(0.20, 0.70), (0.80, 0.70)])],
+    "gear": [("P", _gear_pts()), ("O", (0.36, 0.36, 0.28, 0.28))],
+    "camera": [("P", [(0.10, 0.32), (0.34, 0.32), (0.40, 0.20), (0.60, 0.20),
+                      (0.66, 0.32), (0.90, 0.32), (0.90, 0.80), (0.10, 0.80)]),
+               ("O", (0.34, 0.42, 0.32, 0.32))],
+    "minus": [("L", [(0.22, 0.50), (0.78, 0.50)])],
+    "plus": [("L", [(0.22, 0.50), (0.78, 0.50)]),
+             ("L", [(0.50, 0.22), (0.50, 0.78)])],
+    "close": [("L", [(0.24, 0.24), (0.76, 0.76)]),
+              ("L", [(0.76, 0.24), (0.24, 0.76)])],
+}
+
+
+def draw_icon(name, x, y, w, h, col, lw):
+    """Kivy tuvaline simge çizer (Color/Line içe aktarılmış olmalı)."""
+    s = min(w, h)
+    ox, oy = x + (w - s) / 2.0, y + (h - s) / 2.0
+    Color(*col)
+    for kind, d in ICONS[name]:
+        if kind == "O":
+            ex, ey, ew, eh = d
+            Line(ellipse=(ox + ex * s, oy + (1 - ey - eh) * s, ew * s, eh * s),
+                 width=lw)
+        else:
+            pts = []
+            for px, py in d:
+                pts += [ox + px * s, oy + (1 - py) * s]
+            Line(points=pts, width=lw, cap="round", joint="round",
+                 close=(kind == "P"))
+
 
 
 def mkbtn(text, bg=LIGHT, size=12, fg=DARK, **kw):
@@ -146,6 +235,8 @@ BLUE_I = argb(0.2, 0.45, 1.0)
 WHITE_I = argb(1, 1, 1)
 PINK_I = argb(1, 0.9, 0.9)
 RED_I = argb(0.8, 0.1, 0.1)
+EDGE_I = argb(0.82, 0.82, 0.82)
+GRAYT_I = argb(0.4, 0.4, 0.4)
 
 if HAVE_JNIUS:
     J = autoclass
@@ -245,6 +336,51 @@ if HAVE_JNIUS:
             except Exception:
                 traceback.print_exc()
                 return False
+
+    class _Seek(PythonJavaClass):
+        __javainterfaces__ = ["android/widget/SeekBar$OnSeekBarChangeListener"]
+        __javacontext__ = "app"
+
+        def __init__(self, change, done=None):
+            super().__init__()
+            self.change = change
+            self.done = done
+
+        @java_method("()I")
+        def hashCode(self):
+            return id(self) & 0x7FFFFFFF
+
+        @java_method("(Ljava/lang/Object;)Z")
+        def equals(self, other):
+            try:
+                return bool(other is not None and
+                            other.hashCode() == id(self) & 0x7FFFFFFF)
+            except Exception:
+                return False
+
+        @java_method("()Ljava/lang/String;")
+        def toString(self):
+            return "ZekiKalem"
+
+        @java_method("(Landroid/widget/SeekBar;IZ)V")
+        def onProgressChanged(self, sb, p, user):
+            try:
+                if user:
+                    self.change(int(p))
+            except Exception:
+                traceback.print_exc()
+
+        @java_method("(Landroid/widget/SeekBar;)V")
+        def onStartTrackingTouch(self, sb):
+            pass
+
+        @java_method("(Landroid/widget/SeekBar;)V")
+        def onStopTrackingTouch(self, sb):
+            try:
+                if self.done:
+                    self.done()
+            except Exception:
+                traceback.print_exc()
 
 
 def get_activity():
@@ -561,56 +697,6 @@ class ColorCell(Button):
                      width=1)
 
 
-class DotCell(Widget):
-    def __init__(self, val, maxv, on_pick, **kw):
-        super().__init__(**kw)
-        self.val = val
-        self.maxv = maxv
-        self.on_pick = on_pick
-        self.selected = False
-        self.bind(pos=self._draw, size=self._draw)
-
-    def set_selected(self, v):
-        self.selected = v
-        self._draw()
-
-    def _draw(self, *a):
-        self.canvas.clear()
-        with self.canvas:
-            if self.selected:
-                Color(0.82, 0.9, 1, 1)
-                RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(5)])
-                Color(0.3, 0.5, 1, 1)
-                Line(rounded_rectangle=(self.x, self.y, self.width,
-                                        self.height, dp(5)), width=1.3)
-            Color(0, 0, 0, 1)
-            d = min(self.width, self.height) * (0.2 + 0.7 * self.val / self.maxv)
-            Ellipse(pos=(self.center_x - d / 2, self.center_y - d / 2),
-                    size=(d, d))
-
-    def on_touch_down(self, touch):
-        if self.collide_point(*touch.pos):
-            self.on_pick(self.val)
-            return True
-        return False
-
-
-class ColorBar(Widget):
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        with self.canvas:
-            self.c = Color(0, 0, 0, 1)
-            self.r = Rectangle(pos=self.pos, size=self.size)
-        self.bind(pos=self._u, size=self._u)
-
-    def _u(self, *a):
-        self.r.pos = self.pos
-        self.r.size = self.size
-
-    def set_color(self, col):
-        self.c.rgb = col
-
-
 class DragLabel(Label):
     """Başlık: tutup sürükleyince araç çubuğunu taşır,
     kısa dokununca ekran görüntüsü (PNG) alır."""
@@ -645,32 +731,163 @@ class DragLabel(Label):
         return False
 
 
-class OptPanel(BoxLayout):
-    """Araç çubuğunun yanında açılan seçenek paneli."""
+ICON_FG = (0.22, 0.24, 0.30, 1)
+ICON_ON = (0.10, 0.35, 0.85, 1)
+EDGE = (0.82, 0.82, 0.82, 1)
+PRESS = (0.84, 0.87, 0.95, 1)
+GRAY_T = (0.4, 0.4, 0.4, 1)
+
+
+class IconBtn(Widget):
+    """Çizgi simgeli küçük düğme (yazı tipine bağlı değildir)."""
+
+    def __init__(self, icon, on_press, fg=None, bg=None, **kw):
+        super().__init__(**kw)
+        self.icon = icon
+        self.cb = on_press
+        self.fg = fg
+        self.bg = bg or LIGHT
+        self.on = False
+        self.dot = None
+        self.down = False
+        self.bind(pos=self._draw, size=self._draw)
+
+    def set_state(self, on, dot=None):
+        self.on = on
+        self.dot = dot
+        self._draw()
+
+    def _draw(self, *a):
+        self.canvas.clear()
+        x, y, w, h = self.x, self.y, self.width, self.height
+        with self.canvas:
+            Color(*(PRESS if self.down else (ON if self.on else self.bg)))
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(8)])
+            Color(*(ICON_ON if self.on else EDGE))
+            Line(rounded_rectangle=(x, y, w, h, dp(8)), width=dp(1))
+            pad = min(w, h) * 0.2
+            col = self.fg or (ICON_ON if self.on else ICON_FG)
+            draw_icon(self.icon, x + pad, y + pad, w - 2 * pad, h - 2 * pad,
+                      col, dp(1.6))
+            if self.dot is not None:
+                Color(*self.dot, 1)
+                RoundedRectangle(pos=(x + w * 0.30, y + dp(3)),
+                                 size=(w * 0.40, dp(3)), radius=[dp(1.5)])
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos):
+            touch.grab(self)
+            self.down = True
+            self._draw()
+            return True
+        return False
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is self:
+            touch.ungrab(self)
+            self.down = False
+            self._draw()
+            if self.collide_point(*touch.pos) and self.cb:
+                self.cb()
+            return True
+        return False
+
+
+class ColorDot(Widget):
+    def __init__(self, col, on_pick, **kw):
+        super().__init__(**kw)
+        self.col = tuple(col)
+        self.on_pick = on_pick
+        self.selected = False
+        self.bind(pos=self._draw, size=self._draw)
+
+    def set_selected(self, v):
+        self.selected = v
+        self._draw()
+
+    def _draw(self, *a):
+        self.canvas.clear()
+        d = min(self.width, self.height)
+        cx, cy = self.center_x, self.center_y
+        inner = d - (dp(5) if self.selected else dp(2))
+        with self.canvas:
+            Color(*((0.2, 0.45, 1, 1) if self.selected else (0.6, 0.6, 0.6, 1)))
+            Ellipse(pos=(cx - d / 2, cy - d / 2), size=(d, d))
+            Color(*self.col, 1)
+            Ellipse(pos=(cx - inner / 2, cy - inner / 2), size=(inner, inner))
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos):
+            self.on_pick(self.col)
+            return True
+        return False
+
+
+class SizePreview(Widget):
+    """Kalınlık / silgi boyutunun canlı önizlemesi."""
+
+    def __init__(self, key, settings, **kw):
+        super().__init__(**kw)
+        self.key = key
+        self.settings = settings
+        self.bind(pos=self.redraw, size=self.redraw)
+
+    def redraw(self, *a):
+        self.canvas.clear()
+        cfg = self.settings[self.key]
+        w = dp(cfg["size"])
+        cx, cy = self.center_x, self.center_y
+        L = self.width * 0.32
+        with self.canvas:
+            Color(0.93, 0.93, 0.93, 1)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(6)])
+            if self.key == "er":
+                d = min(w, self.height - dp(4))
+                Color(1, 1, 1, 1)
+                Ellipse(pos=(cx - d / 2, cy - d / 2), size=(d, d))
+                Color(0.55, 0.55, 0.55, 1)
+                Line(ellipse=(cx - d / 2, cy - d / 2, d, d), width=1)
+            elif self.key == "chisel":
+                a = radians(cfg["angle"])
+                nx, ny = w * cos(a), w * sin(a)
+                x1, x2 = cx - L, cx + L
+                Color(*cfg["color"], 1)
+                Quad(points=[x1 - nx, cy - ny, x1 + nx, cy + ny,
+                             x2 + nx, cy + ny, x2 - nx, cy - ny])
+            elif self.key == "hl":
+                Color(*cfg["color"], 0.35)
+                Line(points=[cx - L, cy, cx + L, cy], width=w, cap="none")
+            else:
+                Color(*cfg["color"], 1)
+                Line(points=[cx - L, cy, cx + L, cy], width=w, cap="round")
+
+
+class MiniPanel(BoxLayout):
+    """Aracın yanında açılan küçük balon panel (tek satırlık kontroller)."""
 
     def __init__(self, tb, **kw):
         super().__init__(orientation="vertical", size_hint=(None, None),
-                         padding=dp(6), spacing=dp(5), **kw)
+                         padding=dp(6), spacing=dp(4), **kw)
         self.tb = tb
-        self.width = dp(260)
+        self.width = dp(200)
         self.mode = None
         self.key = None
-        self.color_cells = []
-        self.dot_cells = []
+        self.color_dots = []
         self.size_lbl = None
         self.angle_lbl = None
+        self.preview = None
         with self.canvas.before:
             Color(*ORANGE)
-            self.bg1 = RoundedRectangle(radius=[dp(8)])
+            self.bg1 = RoundedRectangle(radius=[dp(10)])
             Color(1, 1, 1, 1)
-            self.bg2 = RoundedRectangle(radius=[dp(6)])
+            self.bg2 = RoundedRectangle(radius=[dp(8.5)])
         self.bind(pos=self._bg, size=self._bg)
 
     def _bg(self, *a):
         self.bg1.pos = self.pos
         self.bg1.size = self.size
-        self.bg2.pos = (self.x + dp(2), self.y + dp(2))
-        self.bg2.size = (self.width - dp(4), self.height - dp(4))
+        self.bg2.pos = (self.x + dp(1.5), self.y + dp(1.5))
+        self.bg2.size = (self.width - dp(3), self.height - dp(3))
 
     def on_touch_down(self, touch):
         if super().on_touch_down(touch):
@@ -694,13 +911,20 @@ class OptPanel(BoxLayout):
         y = tb.top - self.height
         self.y = max(0, min(p.height - self.height, y))
 
+    @staticmethod
+    def _small(text):
+        lbl = Label(text=text, font_size=dp(10), color=GRAY_T,
+                    halign="left", valign="middle")
+        lbl.bind(size=lambda l, s: setattr(l, "text_size", s))
+        return lbl
+
     def show(self, mode):
         self.mode = mode
         self.clear_widgets()
-        self.color_cells = []
-        self.dot_cells = []
+        self.color_dots = []
         self.size_lbl = None
         self.angle_lbl = None
+        self.preview = None
         self.key = None
         tb = self.tb
         st = tb.settings
@@ -712,65 +936,78 @@ class OptPanel(BoxLayout):
             tabs = BoxLayout(spacing=dp(3))
             for k, text in (("pen", "Keçeli"), ("chisel", "Dolma"),
                             ("hl", "Fosforlu")):
-                b = mkbtn(text, ON if k == tab else LIGHT)
+                b = mkbtn(text, ON if k == tab else LIGHT, size=11)
                 b.bind(on_release=lambda x, kk=k: tb.set_tab(kk))
                 tabs.add_widget(b)
-            items.append((tabs, dp(42)))
-            grid = GridLayout(cols=4, spacing=dp(4))
+            items.append((tabs, dp(28)))
+            row = BoxLayout(spacing=dp(3))
             cur = tuple(st[tab]["color"])
             for col in PALETTE:
-                cell = ColorCell(col)
-                cell.set_selected(tuple(col) == cur)
-                cell.bind(on_release=lambda x, c=col: self.pick_color(c))
-                self.color_cells.append(cell)
-                grid.add_widget(cell)
-            items.append((grid, dp(88)))
+                d = ColorDot(col, self.pick_color)
+                d.set_selected(tuple(col) == cur)
+                self.color_dots.append(d)
+                row.add_widget(d)
+            items.append((row, dp(22)))
         elif mode == "er":
             self.key = "er"
 
         if self.key:
-            row = BoxLayout(spacing=dp(2))
-            maxv = max(SIZES[self.key])
-            for v in SIZES[self.key]:
-                d = DotCell(v, maxv, self.pick_size)
-                d.set_selected(v == st[self.key]["size"])
-                self.dot_cells.append(d)
-                row.add_widget(d)
-            items.append((row, dp(46)))
-            self.size_lbl = mklabel("")
-            items.append((self.size_lbl, dp(20)))
-            self.update_size_lbl()
+            lo, hi = SIZE_RANGE[self.key]
+            cur = st[self.key]["size"]
+            row = BoxLayout(spacing=dp(4))
+            self.size_lbl = Label(text=str(cur), color=DARK, font_size=dp(12),
+                                  size_hint_x=None, width=dp(24))
+            sl = Slider(min=lo, max=hi, value=cur, step=1, value_track=True,
+                        value_track_color=[0.2, 0.6, 1, 1],
+                        cursor_size=(dp(20), dp(20)))
+            self.preview = SizePreview(self.key, st, size_hint_x=None,
+                                       width=dp(44))
+            sl.bind(value=self.size_changed)
+            row.add_widget(self.size_lbl)
+            row.add_widget(sl)
+            row.add_widget(self.preview)
+            items.append((row, dp(34)))
             if self.key == "chisel":
                 ang = st["chisel"]["angle"]
                 arow = BoxLayout(spacing=dp(4))
-                self.angle_lbl = mklabel("Açı: %d°" % ang, size_hint_x=0.32)
-                sl = Slider(min=0, max=180, value=ang, step=1,
-                            value_track=True,
-                            value_track_color=[0.2, 0.6, 1, 1])
-                sl.bind(value=self.angle_changed)
+                self.angle_lbl = mklabel("Açı: %d°" % ang, size_hint_x=None,
+                                         width=dp(62))
+                asl = Slider(min=0, max=180, value=ang, step=1,
+                             value_track=True,
+                             value_track_color=[0.2, 0.6, 1, 1],
+                             cursor_size=(dp(20), dp(20)))
+                asl.bind(value=self.angle_changed)
                 arow.add_widget(self.angle_lbl)
-                arow.add_widget(sl)
-                items.append((arow, dp(40)))
+                arow.add_widget(asl)
+                items.append((arow, dp(30)))
 
         elif mode == "shape":
-            grid = GridLayout(cols=2, spacing=dp(4))
-            for k, text in SHAPES:
-                b = mkbtn(text, ON if tb.board.shape == k else LIGHT, size=13)
-                b.bind(on_release=lambda x, kk=k: self.pick_shape(kk))
-                grid.add_widget(b)
-            items.append((grid, dp(96)))
-            items.append((mklabel("Renk ve kalınlık: Keçeli kalem"), dp(20)))
+            row = BoxLayout(spacing=dp(4))
+            for k, ic in (("line", "s_line"), ("arrow", "s_arrow"),
+                          ("rect", "s_rect"), ("oval", "s_oval")):
+                b = IconBtn(ic, lambda kk=k: self.pick_shape(kk))
+                b.set_state(tb.board.shape == k)
+                row.add_widget(b)
+            items.append((row, dp(38)))
+            items.append((self._small("Renk ve kalınlık: Keçeli kalem"),
+                          dp(14)))
 
         elif mode == "settings":
-            items.append((mklabel("Tahta rengi"), dp(22)))
+            items.append((self._small("Tahta rengi"), dp(14)))
+            chips = BoxLayout(spacing=dp(3))
             cur = tuple(st["board"]["color"])
             for name, col, fg in BOARD_COLORS:
-                cell = ColorCell(col, text=name, color=fg, font_size=dp(13))
+                cell = ColorCell(col, text=name, color=fg, font_size=dp(11))
                 cell.set_selected(tuple(col) == cur)
                 cell.bind(on_release=lambda x, c=col: self.pick_board(c))
-                items.append((cell, dp(40)))
+                chips.add_widget(cell)
+            items.append((chips, dp(30)))
+            items.append((self._small("Hakkında"), dp(14)))
+            about = Label(text="Zeki Durmuş\nver. %s" % VERSION, color=DARK,
+                          font_size=dp(11), halign="center", valign="middle")
+            items.append((about, dp(32)))
 
-        total = dp(12) + sum(h for _, h in items) + dp(5) * (len(items) - 1)
+        total = dp(12) + sum(h for _, h in items) + dp(4) * (len(items) - 1)
         for w, h in items:
             w.size_hint_y = None
             w.height = h
@@ -780,31 +1017,39 @@ class OptPanel(BoxLayout):
             tb.root_layout.add_widget(self)
         self.place()
 
-    def update_size_lbl(self):
-        if self.size_lbl is None:
-            return
-        name = "Silgi boyutu" if self.key == "er" else "Kalınlık"
-        self.size_lbl.text = "%s: %d" % (name, self.tb.settings[self.key]["size"])
+    def _save_soon(self):
+        Clock.unschedule(self._save)
+        Clock.schedule_once(self._save, 0.4)
+
+    def _save(self, dt):
+        self.tb.save_cb()
+
+    def size_changed(self, sl, v):
+        v = int(round(v))
+        self.tb.settings[self.key]["size"] = v
+        if self.size_lbl is not None:
+            self.size_lbl.text = str(v)
+        if self.preview is not None:
+            self.preview.redraw()
+        self._save_soon()
+
+    def angle_changed(self, sl, v):
+        v = int(round(v))
+        self.tb.settings["chisel"]["angle"] = v
+        self.angle_lbl.text = "Açı: %d°" % v
+        if self.preview is not None:
+            self.preview.redraw()
+        self._save_soon()
 
     def pick_color(self, col):
         tb = self.tb
-        tb.settings[tb.pen_tab]["color"] = col
-        for c in self.color_cells:
+        tb.settings[tb.pen_tab]["color"] = tuple(col)
+        for c in self.color_dots:
             c.set_selected(tuple(c.col) == tuple(col))
+        if self.preview is not None:
+            self.preview.redraw()
         tb.refresh()
         tb.save_cb()
-
-    def pick_size(self, v):
-        self.tb.settings[self.key]["size"] = v
-        for d in self.dot_cells:
-            d.set_selected(d.val == v)
-        self.update_size_lbl()
-        self.tb.save_cb()
-
-    def angle_changed(self, sl, v):
-        self.tb.settings["chisel"]["angle"] = int(round(v))
-        self.angle_lbl.text = "Açı: %d°" % int(round(v))
-        self.tb.save_cb()
 
     def pick_shape(self, k):
         self.tb.board.shape = k
@@ -812,7 +1057,7 @@ class OptPanel(BoxLayout):
 
     def pick_board(self, col):
         tb = self.tb
-        tb.settings["board"]["color"] = col
+        tb.settings["board"]["color"] = tuple(col)
         tb.board.set_bg(col)
         tb.save_cb()
         self.show("settings")
@@ -851,10 +1096,24 @@ class Overlay:
         self._seen = False
         self._dr = None
         self._shooting = False
+        self.f = 1.0
+        self.opt_view = None
+        self.opt_lp = None
+        self.opt_box = None
+        self.tb_lp = None
+        self._tb_pos = (0, 0)
+        self._icache = {}
+        self._oh = 0
+        self._sz_lbl = self._sz_prev = self._ang_lbl = self._al_lbl = None
+        self.btns_min = "minus"
 
     # ---- küçük yardımcılar ------------------------------------------------
     def dp(self, v):
         return int(v * self.den + 0.5)
+
+    def sd(self, v):
+        """Panel boyutu ayarına göre ölçeklenen dp."""
+        return int(v * self.den * self.f + 0.5)
 
     def _onclick(self, view, fn):
         l = _Click(fn)
@@ -892,8 +1151,10 @@ class Overlay:
                 raise
             parent.addView(child)
 
-    def _bg(self, view, fill, stroke=None, r=6, sw=1):
+    def _bg(self, view, fill, stroke=None, r=6, sw=1, oval=False):
         g = J("android.graphics.drawable.GradientDrawable")()
+        if oval:
+            g.setShape(1)
         g.setColor(fill)
         g.setCornerRadius(float(self.dp(r)))
         if stroke is not None:
@@ -904,50 +1165,156 @@ class Overlay:
         b = J("android.widget.Button")(self.act)
         settext(b, text)
         b.setAllCaps(False)
-        b.setTextSize(float(size))
+        b.setTextSize(float(size * self.f))
         b.setTextColor(fg)
         b.setPadding(0, 0, 0, 0)
         b.setMinHeight(0)
         b.setMinimumHeight(0)
         b.setMinWidth(0)
         b.setMinimumWidth(0)
-        self._bg(b, bg, GRAY_I, 6)
+        self._bg(b, bg, EDGE_I, 8)
         self._onclick(b, fn)
         return b
 
-    def _label(self, text, size=10):
+    def _label(self, text, size=10, left=False):
         t = J("android.widget.TextView")(self.act)
         settext(t, text)
         t.setTextSize(float(size))
-        t.setTextColor(DARK_I)
-        t.setGravity(17)
+        t.setTextColor(GRAYT_I if left else DARK_I)
+        t.setGravity(19 if left else 17)
         return t
 
     def _row(self, views, h=30):
         row = J("android.widget.LinearLayout")(self.act)
         row.setOrientation(0)
         for v in views:
-            self._av(row, v, self._lp(0, self.dp(h), 1.0, 2))
+            self._av(row, v, self._lp(0, self.sd(h), 1.0, 2))
         return row
 
-    def _add(self, parent, child):
-        self._av(parent, child, self._lp(-1, -2))
-
-    def _swatch(self, col, sel, fn):
+    def _dotc(self, col, sel, fn):
         v = J("android.view.View")(self.act)
-        self._bg(v, argb(*col), BLUE_I if sel else GRAY_I, 5, 3 if sel else 1)
+        self._bg(v, argb(*col), BLUE_I if sel else GRAY_I, 12,
+                 2.5 if sel else 1, oval=True)
         self._onclick(v, fn)
         return v
 
-    def _dot(self, val, maxv, sel, fn):
-        t = J("android.widget.TextView")(self.act)
-        settext(t, u"\u25CF")
-        t.setGravity(17)
-        t.setTextColor(DARK_I)
-        t.setTextSize(float(4 + 9.0 * val / maxv))
-        self._bg(t, ON_I if sel else WHITE_I, BLUE_I if sel else GRAY_I, 5, 1)
-        self._onclick(t, fn)
-        return t
+    # ---- ikonlar (kodla çizilir; yazı tipine bağlı değil) --------------------
+    def _icon_bmp(self, name, col, dot=None, px=96):
+        key = (name, tuple(col), tuple(dot) if dot else None)
+        b = self._icache.get(key)
+        if b is not None:
+            return b
+        bmp = J("android.graphics.Bitmap").createBitmap(px, px,
+                                                         self.Cfg.ARGB_8888)
+        c = J("android.graphics.Canvas")(bmp)
+        p = self.Paint()
+        p.setAntiAlias(True)
+        p.setStyle(self.Style.STROKE)
+        p.setStrokeWidth(float(px * 0.085))
+        p.setStrokeCap(self.Cap.ROUND)
+        p.setStrokeJoin(self.Join.ROUND)
+        p.setARGB(*argb4(*col))
+        s, off = px * 0.84, px * 0.08
+
+        def X(v):
+            return float(off + v * s)
+
+        for kind, d in ICONS[name]:
+            if kind == "O":
+                ex, ey, ew, eh = d
+                c.drawOval(X(ex), X(ey), X(ex + ew), X(ey + eh), p)
+            else:
+                path = self.Path()
+                for i, (x, y) in enumerate(d):
+                    if i == 0:
+                        path.moveTo(X(x), X(y))
+                    else:
+                        path.lineTo(X(x), X(y))
+                if kind == "P":
+                    path.close()
+                c.drawPath(path, p)
+        if dot is not None:
+            q = self.Paint()
+            q.setAntiAlias(True)
+            q.setStyle(self.Style.FILL)
+            q.setARGB(*argb4(*dot))
+            c.drawRect(float(px * 0.30), float(px * 0.90),
+                       float(px * 0.70), float(px * 0.98), q)
+        self._icache[key] = bmp
+        return bmp
+
+    def _style_ibtn(self, v, name, on=False, bg=None, fg=None, dot=None):
+        if fg is None:
+            fg = (0.10, 0.35, 0.85) if on else (0.22, 0.24, 0.30)
+        if bg is None:
+            bg = ON_I if on else LIGHT_I
+        self._bg(v, bg, BLUE_I if on else EDGE_I, 8, 1)
+        v.setImageBitmap(self._icon_bmp(name, fg, dot))
+
+    def _ibtn(self, name, fn, on=False, bg=None, fg=None, pad=8):
+        v = J("android.widget.ImageView")(self.act)
+        v.setScaleType(J("android.widget.ImageView$ScaleType").FIT_CENTER)
+        q = self.sd(pad)
+        v.setPadding(q, q, q, q)
+        self._style_ibtn(v, name, on, bg, fg)
+        self._onclick(v, fn)
+        return v
+
+    def _prev_bmp(self, key):
+        """Kalınlık / silgi boyutu önizlemesi."""
+        pw, ph = self.sd(44), self.sd(32)
+        bmp = J("android.graphics.Bitmap").createBitmap(pw, ph,
+                                                         self.Cfg.ARGB_8888)
+        c = J("android.graphics.Canvas")(bmp)
+        P = self.Paint()
+        P.setAntiAlias(True)
+        P.setStyle(self.Style.FILL)
+        P.setARGB(255, 238, 238, 238)
+        c.drawRoundRect(0.0, 0.0, float(pw), float(ph), float(self.dp(6)),
+                        float(self.dp(6)), P)
+        cfg = self.settings[key]
+        w = float(self.dp(cfg["size"]))
+        cx, cy, L = pw / 2.0, ph / 2.0, pw * 0.32
+        if key == "er":
+            r = min(w / 2.0, ph / 2.0 - 2)
+            P.setARGB(255, 255, 255, 255)
+            c.drawCircle(float(cx), float(cy), float(r), P)
+            P.setStyle(self.Style.STROKE)
+            P.setStrokeWidth(float(max(1, self.dp(1))))
+            P.setARGB(255, 140, 140, 140)
+            c.drawCircle(float(cx), float(cy), float(r), P)
+        elif key == "chisel":
+            a = radians(cfg["angle"])
+            nx, ny = w * cos(a), w * sin(a)
+            x1, x2 = cx - L, cx + L
+            P.setARGB(*argb4(*cfg["color"]))
+            path = self.Path()
+            path.moveTo(float(x1 - nx), float(cy - ny))
+            path.lineTo(float(x1 + nx), float(cy + ny))
+            path.lineTo(float(x2 + nx), float(cy + ny))
+            path.lineTo(float(x2 - nx), float(cy - ny))
+            path.close()
+            c.drawPath(path, P)
+        else:
+            P.setStyle(self.Style.STROKE)
+            P.setStrokeWidth(w)
+            if key == "hl":
+                P.setStrokeCap(self.Cap.BUTT)
+                P.setARGB(*argb4(*cfg["color"], a=0.35))
+            else:
+                P.setStrokeCap(self.Cap.ROUND)
+                P.setARGB(*argb4(*cfg["color"]))
+            c.drawLine(float(cx - L), float(cy), float(cx + L), float(cy), P)
+        return bmp
+
+    def _seek(self, vmax, val, on_change, on_done=None):
+        sb = J("android.widget.SeekBar")(self.act)
+        sb.setMax(int(vmax))
+        sb.setProgress(int(max(0, min(vmax, val))))
+        l = _Seek(on_change, on_done)
+        self.keep.append(l)
+        sb.setOnSeekBarChangeListener(l)
+        return sb
 
     # ---- başlat / durdur --------------------------------------------------
     def start(self):
@@ -985,7 +1352,7 @@ class Overlay:
             traceback.print_exc()
 
     def _remove_views(self):
-        for name in ("tb_view", "canvas_view"):
+        for name in ("opt_view", "tb_view", "canvas_view"):
             v = getattr(self, name, None)
             if v is not None:
                 try:
@@ -1054,6 +1421,8 @@ class Overlay:
         base = (LP.FLAG_NOT_FOCUSABLE | LP.FLAG_NOT_TOUCH_MODAL
                 | LP.FLAG_LAYOUT_IN_SCREEN | LP.FLAG_LAYOUT_NO_LIMITS)
         self.NT = LP.FLAG_NOT_TOUCHABLE
+        self.LP, self.PF = LP, PF
+        self.ptype, self.base = ptype, base
 
         self.stage = 'çizim penceresi'
         # 1) Çizim penceresi (başta "Dokun" modu: dokunuşları geçirir)
@@ -1077,75 +1446,98 @@ class Overlay:
         self.wm.addView(iv, clp)
         self.canvas_view, self.canvas_lp = iv, clp
 
+        self.stage = 'araç çubuğu'
+        self.tb_lp = None
+        self._tb_pos = (self.dp(8), self.dp(90))
+        self._build_toolbar()
+
+    # ---- araç şeridi --------------------------------------------------------
+    def _build_toolbar(self):
+        A = self.act
+        ov = self.settings["overlay"]
+        self.f = PSCALE[ov["psize"]]
         self.stage = 'araç çubuğu başlığı'
-        # 2) Araç çubuğu penceresi (her zaman çizimin üstünde)
         root = J("android.widget.LinearLayout")(A)
         root.setOrientation(1)
-        p = self.dp(6)
+        p = self.sd(5)
         root.setPadding(p, p, p, p)
-        root.setMinimumWidth(self.dp(140))
-        self._bg(root, WHITE_I, ORANGE_I, 10, 2)
+        self._bg(root, WHITE_I, ORANGE_I, 12, 2)
 
+        head = J("android.widget.LinearLayout")(A)
+        head.setOrientation(0)
+        head.setGravity(16)
         title = J("android.widget.TextView")(A)
         title.setGravity(17)
-        title.setTextSize(13.0)
+        title.setTextSize(float(11 * self.f))
         try:
             title.setText(J("android.text.Html").fromHtml(
-                "<b><font color='#2e7d32'>zeki</font></b><br>"
+                "<b><font color='#2e7d32'>zeki</font></b> "
                 "<i><b><font color='#c0392b'>Kalem</font></b></i>"))
         except Exception:
             settext(title, "zeki Kalem")
         title.setOnTouchListener(self._touch(self._title_touch))
-        self._av(root, title, self._lp(-1, self.dp(38)))
-
-        self.stage = 'küçült düğmesi'
-        self.minb = self._btn(u"\u2212  k\u00fc\u00e7\u00fclt", self.toggle,
-                              size=10)
-        self._av(root, self.minb, self._lp(-1, self.dp(24), None, 2))
+        self._av(head, title, self._lp(0, self.sd(26), 1.0))
+        self.minb = self._ibtn("minus", self.toggle, pad=5)
+        self._av(head, self.minb, self._lp(self.sd(24), self.sd(24)))
+        self._av(root, head, self._lp(-1, -2))
 
         self.stage = 'düğme satırları'
         body = J("android.widget.LinearLayout")(A)
         body.setOrientation(1)
         self.body = body
 
-        def mk(key, text, fn):
-            b = self._btn(text, fn)
-            self.btns[key] = b
-            return b
+        def mk(key, icon, fn):
+            v = self._ibtn(icon, fn)
+            self.btns[key] = (v, icon)
+            return v
 
-        self._av(body, self._row([
-            mk("hand", "Dokun", lambda: self.select("hand")),
-            mk("pen", "Kalem", lambda: self.select("pen"))]), self._lp(-1, -2))
-        self._av(body, self._row([
-            mk("er", "Silgi", lambda: self.select("er")),
-            mk("shape", u"\u015eekil", lambda: self.select("shape"))]),
-            self._lp(-1, -2))
-        self._av(body, self._row([
-            self._btn("Geri al", self.undo),
-            self._btn("Temizle", self.clear)]), self._lp(-1, -2))
-
-        self.stage = 'seçenek paneli'
-        self.opts = J("android.widget.LinearLayout")(A)
-        self.opts.setOrientation(1)
-        self.opts.setVisibility(8)  # GONE
-        self._av(body, self.opts, self._lp(-1, -2))
-
-        self._av(body, self._row([
-            self._btn(u"Kapat  X", self.stop, bg=PINK_I, fg=RED_I)]),
-            self._lp(-1, -2))
+        rows = [
+            [mk("hand", "hand", lambda: self.select("hand")),
+             mk("pen", "pen", lambda: self.select("pen"))],
+            [mk("er", "eraser", lambda: self.select("er")),
+             mk("shape", "shape", lambda: self.select("shape"))],
+            [mk("undo", "undo", self.undo),
+             mk("clear", "trash", self.clear)],
+            [mk("shot", "camera", self.screenshot),
+             mk("set", "gear", self.open_settings)],
+        ]
+        for r in rows:
+            self._av(body, self._row(r, 40), self._lp(-1, -2))
+        close = self._ibtn("close", self.stop, bg=PINK_I, fg=(0.8, 0.1, 0.1),
+                           pad=5)
+        self._av(body, self._row([close], 28), self._lp(-1, -2))
         self._av(root, body, self._lp(-1, -2))
 
         self.stage = 'pencereye ekleme'
-        # Sabit genişlik: ağırlıklı satırlar wrap_content'te ekranı doldurur
-        tlp = LP(self.dp(150), -2, ptype, base, PF.TRANSLUCENT)
+        width = self.sd(112)
+        tlp = self.LP(width, -2, self.ptype, self.base, self.PF.TRANSLUCENT)
         tlp.gravity = 51
-        tlp.x = self.dp(8)
-        tlp.y = self.dp(90)
+        old = self._tb_pos
+        tlp.x = int(max(0, min(self.W - width, old[0])))
+        tlp.y = int(max(0, min(self.H - self.sd(60), old[1])))
         self.wm.addView(root, tlp)
         self.tb_view, self.tb_lp = root, tlp
+        try:
+            root.setAlpha(float(ov["alpha"]))
+        except Exception:
+            traceback.print_exc()
         self._refresh_btns()
 
-    # ---- araç çubuğu davranışı --------------------------------------------
+    def _rebuild_toolbar(self):
+        """Panel boyutu değişince araç şeridini yeniden kurar."""
+        self._hide_opts()
+        old = self.tb_view
+        if old is not None:
+            self._tb_pos = (self.tb_lp.x, self.tb_lp.y)
+            try:
+                self.wm.removeView(old)
+            except Exception:
+                traceback.print_exc()
+            self.tb_view = None
+        self.btns = {}
+        self._build_toolbar()
+
+    # ---- araç şeridi davranışı ----------------------------------------------
     def _title_touch(self, e):
         a = e.getActionMasked()
         if a == 0:
@@ -1163,6 +1555,7 @@ class Overlay:
                 self.tb_lp.x = nx
                 self.tb_lp.y = ny
                 self.wm.updateViewLayout(self.tb_view, self.tb_lp)
+                self._place_opt()
         elif a == 1:
             if not self._moved:
                 self.screenshot()
@@ -1172,10 +1565,13 @@ class Overlay:
     def toggle(self):
         if self.body.getVisibility() == 0:
             self.body.setVisibility(8)
-            settext(self.minb, u"+  a\u00e7")
+            self._hide_opts()
+            self.btns_min = "plus"
         else:
             self.body.setVisibility(0)
-            settext(self.minb, u"\u2212  k\u00fc\u00e7\u00fclt")
+            self.btns_min = "minus"
+        self._style_ibtn(self.minb, self.btns_min)
+        self._refresh_btns()
 
     def _set_draw(self, on):
         """on=True: çizim penceresi dokunuşu yakalar. False: alta geçirir."""
@@ -1193,9 +1589,13 @@ class Overlay:
             toast(u"Kalem modu a\u00e7\u0131lamad\u0131: %s" % str(e)[:150])
 
     def _refresh_btns(self):
-        for k, b in self.btns.items():
-            self._bg(b, ON_I if k == self.mode else LIGHT_I, GRAY_I, 6)
-        settext(self.btns["pen"], PEN_NAMES[self.pen_tab])
+        pc = tuple(self.settings[self.pen_tab]["color"])
+        for k in ("hand", "pen", "er", "shape"):
+            v, ic = self.btns[k]
+            self._style_ibtn(v, ic, k == self.mode,
+                             dot=pc if k == "pen" else None)
+        v, ic = self.btns["set"]
+        self._style_ibtn(v, ic, self.opt_mode == "settings")
 
     def select(self, key):
         if key == "hand":
@@ -1222,74 +1622,218 @@ class Overlay:
         self._show_opts("pen")
         self._refresh_btns()
 
+    def open_settings(self):
+        if self.opt_view is not None and self.opt_mode == "settings":
+            self._hide_opts()
+        else:
+            self._show_opts("settings")
+        self._refresh_btns()
+
+    # ---- mini paneller (aracın yanında küçük balon pencere) -------------------
     def _hide_opts(self):
         self.opt_mode = None
-        self.opts.removeAllViews()
-        self.opts.setVisibility(8)
+        v = self.opt_view
+        if v is not None:
+            try:
+                self.wm.removeView(v)
+            except Exception:
+                pass
+            self.opt_view = None
+            self.opt_lp = None
+
+    def _opt_xy(self, h):
+        tw = self.tb_view.getWidth() or self.sd(112)
+        ow = self.sd(204)
+        x = self.tb_lp.x + tw + self.dp(6)
+        if x + ow > self.W:
+            x = self.tb_lp.x - ow - self.dp(6)
+        x = max(0, x)
+        y = max(0, min(self.H - h, self.tb_lp.y))
+        return int(x), int(y)
+
+    def _place_opt(self):
+        if self.opt_view is None or self.opt_lp is None:
+            return
+        try:
+            x, y = self._opt_xy(self.opt_lp.height)
+            self.opt_lp.x, self.opt_lp.y = x, y
+            self.wm.updateViewLayout(self.opt_view, self.opt_lp)
+        except Exception:
+            traceback.print_exc()
+
+    def _oadd(self, view, h_px):
+        self._av(self.opt_box, view, self._lp(-1, h_px))
+        self._oh += h_px
+
+    def _orow(self, views, h):
+        hp = self.sd(h) + 2 * self.dp(2)
+        self._oadd(self._row(views, h), hp)
 
     def _show_opts(self, mode):
         self.opt_mode = mode
-        o = self.opts
-        o.removeAllViews()
+        A = self.act
+        pad = self.sd(7)
+        box = self.opt_view
+        if box is None:
+            box = J("android.widget.LinearLayout")(A)
+            box.setOrientation(1)
+            box.setPadding(pad, pad, pad, pad)
+            self._bg(box, WHITE_I, ORANGE_I, 12, 1.5)
+        box.removeAllViews()
+        self.opt_box = box
+        self._oh = 0
         st = self.settings
         key = None
+        self._sz_lbl = self._sz_prev = self._ang_lbl = self._al_lbl = None
+
         if mode == "pen":
             tab = self.pen_tab
             key = tab
             names = (("pen", u"Ke\u00e7eli"), ("chisel", "Dolma"),
                      ("hl", "Fosforlu"))
-            self._add(o, self._row([
+            self._orow([
                 self._btn(n, lambda kk=k: self.set_tab(kk),
-                          bg=ON_I if k == tab else LIGHT_I, size=9)
-                for k, n in names], h=26))
+                          bg=ON_I if k == tab else LIGHT_I, size=10)
+                for k, n in names], 28)
             cur = tuple(st[tab]["color"])
-            for i in (0, 4):
-                self._add(o, self._row([
-                    self._swatch(c, tuple(c) == cur,
-                                 lambda c=c: self.pick_color(c))
-                    for c in PALETTE[i:i + 4]], h=26))
+            self._orow([
+                self._dotc(c, tuple(c) == cur, lambda c=c: self.pick_color(c))
+                for c in PALETTE], 20)
         elif mode == "er":
             key = "er"
         elif mode == "shape":
-            for i in (0, 2):
-                self._add(o, self._row([
-                    self._btn(n, lambda kk=k: self.pick_shape(kk),
-                              bg=ON_I if self.shape == k else LIGHT_I)
-                    for k, n in SHAPES[i:i + 2]], h=28))
-            self._add(o, self._label(u"Renk ve kal\u0131nl\u0131k: Ke\u00e7eli kalem"))
+            self._orow([
+                self._ibtn(ic, lambda kk=k: self.pick_shape(kk),
+                           on=(self.shape == k), pad=7)
+                for k, ic in (("line", "s_line"), ("arrow", "s_arrow"),
+                              ("rect", "s_rect"), ("oval", "s_oval"))], 34)
+            self._orow([self._label(
+                u"Renk ve kal\u0131nl\u0131k: Ke\u00e7eli kalem", 9, True)], 14)
+        elif mode == "settings":
+            self._settings_opts()
 
         if key:
-            maxv = max(SIZES[key])
-            cur_s = st[key]["size"]
-            self._add(o, self._row([
-                self._dot(v, maxv, v == cur_s,
-                          lambda v=v, kk=key: self.pick_size(kk, v))
-                for v in SIZES[key]], h=28))
-            name = u"Silgi boyutu" if key == "er" else u"Kal\u0131nl\u0131k"
-            self._add(o, self._label("%s: %d" % (name, cur_s)))
-        if key == "chisel":
-            ang = st["chisel"]["angle"]
-            self._add(o, self._label(u"A\u00e7\u0131: %d\u00b0" % ang))
-            self._add(o, self._row([
-                self._btn(u"%d\u00b0" % a, lambda a=a: self.pick_angle(a),
-                          bg=ON_I if a == ang else LIGHT_I, size=10)
-                for a in (0, 45, 90, 135)], h=26))
-        o.setVisibility(0)
+            self._slider_row(key)
+            if key == "chisel":
+                self._angle_row()
+
+        total = self._oh + 2 * pad
+        if self.opt_view is None:
+            lp = self.LP(self.sd(204), total, self.ptype, self.base,
+                         self.PF.TRANSLUCENT)
+            lp.gravity = 51
+            lp.x, lp.y = self._opt_xy(total)
+            self.opt_view, self.opt_lp = box, lp
+            self.wm.addView(box, lp)
+            try:
+                box.setAlpha(float(st["overlay"]["alpha"]))
+            except Exception:
+                pass
+        else:
+            self.opt_lp.height = total
+            self._place_opt()
+
+    def _slider_row(self, key):
+        A = self.act
+        lo, hi = SIZE_RANGE[key]
+        cur = self.settings[key]["size"]
+        row = J("android.widget.LinearLayout")(A)
+        row.setOrientation(0)
+        row.setGravity(16)
+        self._sz_lbl = self._label(str(cur), 11)
+        sb = self._seek(hi - lo, cur - lo,
+                        lambda p, kk=key: self._size_changed(kk, p),
+                        self.save_cb)
+        self._sz_prev = J("android.widget.ImageView")(A)
+        self._sz_prev.setImageBitmap(self._prev_bmp(key))
+        self._av(row, self._sz_lbl, self._lp(self.sd(26), -1))
+        self._av(row, sb, self._lp(0, -1, 1.0))
+        self._av(row, self._sz_prev, self._lp(self.sd(44), self.sd(32)))
+        self._oadd(row, self.sd(34) + 2 * self.dp(2))
+
+    def _angle_row(self):
+        A = self.act
+        ang = self.settings["chisel"]["angle"]
+        row = J("android.widget.LinearLayout")(A)
+        row.setOrientation(0)
+        row.setGravity(16)
+        self._ang_lbl = self._label(u"A\u00e7\u0131: %d\u00b0" % ang, 10)
+        sb = self._seek(180, ang, self._angle_changed, self.save_cb)
+        self._av(row, self._ang_lbl, self._lp(self.sd(58), -1))
+        self._av(row, sb, self._lp(0, -1, 1.0))
+        self._oadd(row, self.sd(30) + 2 * self.dp(2))
+
+    def _settings_opts(self):
+        ov = self.settings["overlay"]
+        self._orow([self._label("Panel boyutu", 10, True)], 14)
+        self._orow([
+            self._btn(n, lambda i=i: self.set_psize(i),
+                      bg=ON_I if ov["psize"] == i else LIGHT_I, size=10)
+            for i, n in enumerate((u"K\u00fc\u00e7\u00fck", "Orta",
+                                   u"B\u00fcy\u00fck"))], 28)
+        self._al_lbl = self._label(
+            u"Panel saydaml\u0131\u011f\u0131: %d%%" % int(round(
+                ov["alpha"] * 100)), 10, True)
+        self._orow([self._al_lbl], 14)
+        sb = self._seek(60, int(round(ov["alpha"] * 100)) - 40,
+                        self._alpha_changed, self.save_cb)
+        self._orow([sb], 28)
+        self._orow([self._label(u"Ekran g\u00f6r\u00fcnt\u00fcs\u00fc", 10, True)], 14)
+        self._orow([
+            self._btn(n, lambda m=m: self.set_shot(m),
+                      bg=ON_I if ov["shot"] == m else LIGHT_I, size=10)
+            for m, n in (("app", "Alt uygulamayla"),
+                         ("white", "Beyaz zeminde"))], 28)
+        self._orow([self._label(u"Hakk\u0131nda", 10, True)], 14)
+        self._orow([self._label(u"Zeki Durmu\u015f  \u2022  ver. %s" % VERSION,
+                                10)], 20)
+
+    # ---- mini panel olayları ----------------------------------------------------
+    def _size_changed(self, key, p):
+        v = SIZE_RANGE[key][0] + p
+        self.settings[key]["size"] = v
+        if self._sz_lbl is not None:
+            settext(self._sz_lbl, str(v))
+        if self._sz_prev is not None:
+            self._sz_prev.setImageBitmap(self._prev_bmp(key))
+
+    def _angle_changed(self, p):
+        self.settings["chisel"]["angle"] = int(p)
+        if self._ang_lbl is not None:
+            settext(self._ang_lbl, u"A\u00e7\u0131: %d\u00b0" % p)
+        if self._sz_prev is not None:
+            self._sz_prev.setImageBitmap(self._prev_bmp("chisel"))
+
+    def _alpha_changed(self, p):
+        a = (p + 40) / 100.0
+        self.settings["overlay"]["alpha"] = a
+        if self._al_lbl is not None:
+            settext(self._al_lbl, u"Panel saydaml\u0131\u011f\u0131: %d%%" %
+                    (p + 40))
+        for v in (self.tb_view, self.opt_view):
+            if v is not None:
+                try:
+                    v.setAlpha(float(a))
+                except Exception:
+                    pass
+
+    def set_psize(self, i):
+        self.settings["overlay"]["psize"] = i
+        self.save_cb()
+        self._rebuild_toolbar()
+        self._show_opts("settings")
+        self._refresh_btns()
+
+    def set_shot(self, m):
+        self.settings["overlay"]["shot"] = m
+        self.save_cb()
+        self._show_opts("settings")
 
     def pick_color(self, c):
         self.settings[self.pen_tab]["color"] = tuple(c)
         self.save_cb()
         self._show_opts("pen")
-
-    def pick_size(self, key, v):
-        self.settings[key]["size"] = v
-        self.save_cb()
-        self._show_opts(self.opt_mode)
-
-    def pick_angle(self, a):
-        self.settings["chisel"]["angle"] = a
-        self.save_cb()
-        self._show_opts("pen")
+        self._refresh_btns()
 
     def pick_shape(self, k):
         self.shape = k
@@ -1541,7 +2085,7 @@ class Overlay:
         v = 0 if show else 4  # VISIBLE / INVISIBLE
 
         def f():
-            for name in ("canvas_view", "tb_view"):
+            for name in ("canvas_view", "tb_view", "opt_view"):
                 w = getattr(self, name, None)
                 if w is not None:
                     try:
@@ -1566,7 +2110,8 @@ class Overlay:
         try:
             SG = grab_class()
             shot = None
-            if SG is not None and SG.isActive():
+            use_app = self.settings["overlay"].get("shot", "app") == "app"
+            if use_app and SG is not None and SG.isActive():
                 self._set_visible(False)      # araç çubuğu + mürekkep gizli
                 try:
                     time.sleep(0.35)          # alttaki uygulamanın temiz karesi
@@ -1587,7 +2132,9 @@ class Overlay:
                 c = J("android.graphics.Canvas")(comp)
                 c.drawARGB(255, 255, 255, 255)
                 c.drawBitmap(self.ink, 0.0, 0.0, None)
-                if SG is None:
+                if not use_app:
+                    note = ""
+                elif SG is None:
                     note = u" (Java s\u0131n\u0131f\u0131 yok: eski APK?)"
                 elif not SG.isActive():
                     note = u" (ekran payla\u015f\u0131m\u0131 kapal\u0131: %s)" % str(
@@ -1607,6 +2154,8 @@ class Overlay:
 
 
 class Toolbar(BoxLayout):
+    """Ana uygulama araç şeridi: ince üst çubuk + 2 sütunlu ikon ızgarası."""
+
     def __init__(self, board, settings, save_cb, root, **kw):
         super().__init__(orientation="vertical", size_hint=(None, None),
                          padding=dp(6), spacing=dp(4), **kw)
@@ -1617,72 +2166,59 @@ class Toolbar(BoxLayout):
         self.mode = "pen"
         self.pen_tab = "pen"
         self.minimized = False
-        self.width = dp(72)
-        self.body_h = dp(326)
-        self.full_h = dp(12) + dp(62) + dp(4) + self.body_h
-        self.mini_h = dp(12) + dp(62)
+        self.width = dp(116)
+        self.head_h = dp(24)
+        self.grid_h = dp(4 * 44 + 3 * 4)
+        self.full_h = dp(12) + self.head_h + dp(4) + self.grid_h
+        self.mini_h = dp(12) + self.head_h
         self.height = self.full_h
 
         with self.canvas.before:
             Color(*ORANGE)
             self.bg1 = RoundedRectangle(pos=self.pos, size=self.size,
-                                        radius=[dp(10)])
+                                        radius=[dp(12)])
             Color(1, 1, 1, 0.97)
             self.bg2 = RoundedRectangle(pos=self.pos, size=self.size,
-                                        radius=[dp(8)])
+                                        radius=[dp(10)])
         self.bind(pos=self._bg, size=self._bg)
 
-        # Başlık: sürükle + küçült
-        header = BoxLayout(orientation="vertical", size_hint_y=None,
-                           height=dp(62))
+        # Üst çubuk: logo (sürükle / dokununca ekran görüntüsü) + küçült + kapat
+        head = BoxLayout(size_hint_y=None, height=self.head_h, spacing=dp(2))
         self.title = DragLabel(
-            self, markup=True, font_size=dp(13), size_hint_y=None,
-            height=dp(38), color=DARK,
-            text="[b][color=2e7d32]zeki[/color][/b]\n"
+            self, markup=True, font_size=dp(10.5), color=DARK,
+            text="[b][color=2e7d32]zeki[/color][/b] "
                  "[i][b][color=c0392b]Kalem[/color][/b][/i]")
-        self.min_btn = mkbtn("-", size=18, size_hint_y=None, height=dp(24))
-        self.min_btn.bind(on_release=lambda *_: self.toggle())
-        header.add_widget(self.title)
-        header.add_widget(self.min_btn)
-        self.add_widget(header)
+        self.min_btn = IconBtn("minus", self.toggle, size_hint=(None, 1),
+                               width=dp(22))
+        self.close_btn = IconBtn("close", lambda: App.get_running_app().stop(),
+                                 fg=RED, bg=(1, 0.92, 0.92, 1),
+                                 size_hint=(None, 1), width=dp(22))
+        head.add_widget(self.title)
+        head.add_widget(self.min_btn)
+        head.add_widget(self.close_btn)
+        self.add_widget(head)
 
-        # Gövde
-        self.body = BoxLayout(orientation="vertical", size_hint_y=None,
-                              height=self.body_h, spacing=dp(4))
+        # Araç şeridi
+        self.grid = GridLayout(cols=2, spacing=dp(4), size_hint_y=None,
+                               height=self.grid_h)
         self.btns = {}
 
-        def mk(key, text):
-            b = mkbtn(text, LIGHT, size=12, size_hint_y=None, height=dp(52))
-            b.bind(on_release=lambda x, k=key: self.select(k))
+        def mk(key, icon, fn):
+            b = IconBtn(icon, fn)
             self.btns[key] = b
-            return b
+            self.grid.add_widget(b)
 
-        self.body.add_widget(mk("hand", "Dokun"))
-        penbox = BoxLayout(orientation="vertical", size_hint_y=None,
-                           height=dp(58))
-        penbox.add_widget(mk("pen", "Kalem"))
-        self.bar = ColorBar(size_hint_y=None, height=dp(6))
-        penbox.add_widget(self.bar)
-        self.body.add_widget(penbox)
-        self.body.add_widget(mk("er", "Silgi"))
-        self.body.add_widget(mk("shape", "Şekil"))
-        everywhere = mkbtn("Her yerde", (0.85, 0.95, 0.85, 1), size=12,
-                           size_hint_y=None, height=dp(52))
-        everywhere.bind(on_release=lambda *_: App.get_running_app()
-                        .start_overlay())
-        self.body.add_widget(everywhere)
+        mk("hand", "hand", lambda: self.select("hand"))
+        mk("pen", "pen", lambda: self.select("pen"))
+        mk("er", "eraser", lambda: self.select("er"))
+        mk("shape", "shape", lambda: self.select("shape"))
+        mk("undo", "undo", self.undo)
+        mk("clear", "trash", self.clear)
+        mk("every", "globe", lambda: App.get_running_app().start_overlay())
+        mk("set", "gear", self.open_settings)
+        self.add_widget(self.grid)
 
-        bottom = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(3))
-        gear = mkbtn("Ayar", size=11)
-        gear.bind(on_release=lambda *_: self.open_settings())
-        xb = mkbtn("X", (1, 0.9, 0.9, 1), size=16, fg=RED)
-        xb.bind(on_release=lambda *_: App.get_running_app().stop())
-        bottom.add_widget(gear)
-        bottom.add_widget(xb)
-        self.body.add_widget(bottom)
-        self.add_widget(self.body)
-
-        self.opt = OptPanel(self)
+        self.opt = MiniPanel(self)
         self.bind(pos=lambda *a: self.opt.place())
         self.board.tool = "pen"
         self.refresh()
@@ -1708,22 +2244,26 @@ class Toolbar(BoxLayout):
         top = self.top
         self.opt.hide()
         if self.minimized:
-            self.add_widget(self.body)
+            self.add_widget(self.grid)
             self.height = self.full_h
-            self.min_btn.text = "-"
+            self.min_btn.icon = "minus"
         else:
-            self.remove_widget(self.body)
+            self.remove_widget(self.grid)
             self.height = self.mini_h
-            self.min_btn.text = "+"
+            self.min_btn.icon = "plus"
+        self.min_btn._draw()
         self.minimized = not self.minimized
         self.top = top
         self.clamp()
+        self.refresh()
 
     def refresh(self):
-        for k, b in self.btns.items():
-            b.background_color = ON if k == self.mode else LIGHT
-        self.btns["pen"].text = PEN_NAMES[self.pen_tab]
-        self.bar.set_color(self.settings[self.pen_tab]["color"])
+        for k in ("hand", "pen", "er", "shape"):
+            dot = (tuple(self.settings[self.pen_tab]["color"])
+                   if k == "pen" else None)
+            self.btns[k].set_state(k == self.mode, dot)
+        self.btns["set"].set_state(
+            self.opt.parent is not None and self.opt.mode == "settings")
 
     def select(self, key):
         opt = self.opt
@@ -1748,6 +2288,13 @@ class Toolbar(BoxLayout):
         self.opt.show("pen")
         self.refresh()
 
+    def undo(self):
+        """Son çizimi ya da son silmeyi geri alır."""
+        self.board.undo()
+
+    def clear(self):
+        self.board.clear()
+
     def screenshot(self):
         """'zeki Kalem' yazısına dokununca: tahtadaki çizimi PNG kaydeder."""
         app = App.get_running_app()
@@ -1770,10 +2317,16 @@ class Toolbar(BoxLayout):
             self.opt.hide()
         else:
             self.opt.show("settings")
+        self.refresh()
+
+
+ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "icon.png")
 
 
 class ZekiKalemApp(App):
     title = APP_NAME
+    icon = ICON_PATH if os.path.exists(ICON_PATH) else ""
 
     def build(self):
         self.path = os.path.join(self.user_data_dir, "zeki_kalem_ayar.json")
@@ -1802,8 +2355,6 @@ class ZekiKalemApp(App):
         # Alttaki uygulamayı da ekran görüntüsüne katmak için ekran paylaşımı
         # izni gerekir. Önce "üzerinde göster" izni tamamlanmış olmalı.
         SG = grab_class()
-        if SG is None:
-            toast(u"TEŞHİS: ekran yakalama modülü (Java) pakette yok")
         try:
             can_draw = bool(J("android.provider.Settings").canDrawOverlays(
                 get_activity()))
@@ -1818,8 +2369,8 @@ class ZekiKalemApp(App):
         """Sistemin 'ekranı yayınla' penceresini açar. True: bekleniyor."""
         try:
             from android import activity as p4a_act
-        except Exception as e:
-            toast(u"TEŞHİS: android.activity yok: %s" % e)
+        except Exception:
+            traceback.print_exc()
             return False
 
         def on_result(req, res, data):
@@ -1830,14 +2381,11 @@ class ZekiKalemApp(App):
             except Exception:
                 pass
             ok = (res == -1 and data is not None)
-            if not ok:
-                toast(u"TEŞHİS: izin sonucu=%s (iptal/verilmedi)" % res)
             if ok:
                 try:
                     SG.startService(get_activity(), res, data)
                 except Exception as e:
                     traceback.print_exc()
-                    toast(u"TEŞHİS: servis başlatılamadı: %s" % str(e)[:200])
                     ok = False
             self._capture_answered(ok)
 
@@ -1847,24 +2395,10 @@ class ZekiKalemApp(App):
             return True
         except Exception as e:
             traceback.print_exc()
-            toast(u"TEŞHİS: izin penceresi açılamadı: %s" % str(e)[:200])
             return False
-
-    def _check_capture(self, dt):
-        try:
-            SG = grab_class()
-            if SG.isActive():
-                toast(u"TEŞHİS: ekran yakalama AÇIK")
-            else:
-                toast(u"TEŞHİS: ekran yakalama KAPALI: %s" %
-                      str(SG.lastError() or "hata yok, servis başlamadı"))
-        except Exception as e:
-            toast(u"TEŞHİS: kontrol hatası: %s" % e)
 
     @mainthread
     def _capture_answered(self, ok):
-        if ok:
-            Clock.schedule_once(self._check_capture, 1.2)
         if not ok:
             flash(self.root, "Ekran paylaşımına izin verilmedi: ekran "
                              "görüntüsünde alttaki uygulama olmaz, yalnızca "
@@ -1946,8 +2480,20 @@ class ZekiKalemApp(App):
                             s[k][kk] = tuple(vv) if kk == "color" else vv
         except Exception:
             pass
-        for k in SIZES:  # kayıtlı kalınlığı en yakın seçeneğe oturt
-            s[k]["size"] = min(SIZES[k], key=lambda v: abs(v - s[k]["size"]))
+        for k, (lo, hi) in SIZE_RANGE.items():  # kayıtlı kalınlığı sınırla
+            try:
+                s[k]["size"] = int(max(lo, min(hi, round(s[k]["size"]))))
+            except Exception:
+                s[k]["size"] = DEFAULTS[k]["size"]
+        ov = s["overlay"]
+        if ov.get("psize") not in (0, 1, 2):
+            ov["psize"] = 1
+        try:
+            ov["alpha"] = float(max(0.4, min(1.0, ov["alpha"])))
+        except Exception:
+            ov["alpha"] = 1.0
+        if ov.get("shot") not in ("app", "white"):
+            ov["shot"] = "app"
         return s
 
     def save_settings(self):
