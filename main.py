@@ -27,6 +27,8 @@ from kivy.app import App
 from kivy.clock import Clock, mainthread
 from kivy.core.window import Window
 from kivy.utils import platform
+from kivy.uix.scatter import Scatter
+from kivy.core.image import Image as CoreImage
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.stencilview import StencilView
 from kivy.uix.boxlayout import BoxLayout
@@ -140,6 +142,9 @@ ICONS = {
     "camera": [("P", [(0.10, 0.32), (0.34, 0.32), (0.40, 0.20), (0.60, 0.20),
                       (0.66, 0.32), (0.90, 0.32), (0.90, 0.80), (0.10, 0.80)]),
                ("O", (0.34, 0.42, 0.32, 0.32))],
+    "image": [("P", [(0.12, 0.18), (0.88, 0.18), (0.88, 0.82), (0.12, 0.82)]),
+              ("L", [(0.18, 0.74), (0.40, 0.48), (0.55, 0.66), (0.66, 0.55), (0.82, 0.74)]),
+              ("O", (0.60, 0.27, 0.14, 0.14))],
     "minus": [("L", [(0.22, 0.50), (0.78, 0.50)])],
     "plus": [("L", [(0.22, 0.50), (0.78, 0.50)]),
              ("L", [(0.50, 0.22), (0.50, 0.78)])],
@@ -521,14 +526,63 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
         self.last_pt = None
         self.start = (0, 0)
         self.nx = self.ny = 0
+        self.image = None     # üzerine yazılan resim (texture)
+        self.zoom = 1.0       # büyütme oranı (kalem buna göre incelir)
+        self.paths = {}       # her çizginin noktaları (resimde silmek için)
+        self.history = []     # geri al listesi
+        self.path = []
+        self.erasing = None
         with self.canvas.before:
             self.bg_color = Color(*self.bg)
             self.bg_rect = Rectangle(pos=self.pos, size=self.size)
+            Color(1, 1, 1, 1)
+            self.img_rect = Rectangle(size=(0, 0))
         self.bind(pos=self._upd, size=self._upd)
 
     def _upd(self, *a):
         self.bg_rect.pos = self.pos
         self.bg_rect.size = self.size
+        if self.image is None:
+            self.img_rect.texture = None
+            self.img_rect.size = (0, 0)
+            return
+        tw, th = self.image.size
+        k = min(self.width / float(tw), self.height / float(th))
+        self.img_rect.texture = self.image
+        self.img_rect.size = (tw * k, th * k)
+        self.img_rect.pos = (self.center_x - tw * k / 2,
+                             self.center_y - th * k / 2)
+
+    def set_image(self, texture):
+        self.clear()
+        self.image = texture
+        self._upd()
+
+    def _erase_at(self, x, y):
+        r = dp(self.settings["er"]["size"]) / self.zoom
+        for g in list(self.groups):
+            p = self.paths.get(g, [])
+            for a, b in zip(p, p[1:] or p):
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                d2 = dx * dx + dy * dy
+                t = 0 if not d2 else max(0, min(1, ((x - a[0]) * dx
+                                                   + (y - a[1]) * dy) / d2))
+                if hypot(x - a[0] - t * dx, y - a[1] - t * dy) <= r:
+                    self.canvas.remove(g)
+                    self.groups.remove(g)
+                    self.erasing[1].append(g)
+                    break
+
+    def _outline(self, x, y):
+        x0, y0 = self.start
+        if self.shape == "rect":
+            return [(x0, y0), (x, y0), (x, y), (x0, y), (x0, y0)]
+        if self.shape == "oval":
+            cx, cy = (x0 + x) / 2.0, (y0 + y) / 2.0
+            return [(cx + abs(x - x0) / 2.0 * cos(i * pi / 18),
+                     cy + abs(y - y0) / 2.0 * sin(i * pi / 18))
+                    for i in range(37)]
+        return [(x0, y0), (x, y)]
 
     def set_bg(self, col):
         self.bg = tuple(col)
@@ -540,9 +594,15 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
         if (self.tool == "hand" or self.cur is not None
                 or not self.collide_point(*touch.pos)):
             return False
+        if self.tool == "er" and self.image is not None:
+            self.cur = touch
+            self.erasing = ("del", [])
+            self._erase_at(*touch.pos)
+            return True
         key = "pen" if self.tool == "shape" else self.tool
         cfg = self.settings[key]
-        w = dp(cfg["size"])
+        w = dp(cfg["size"]) / self.zoom
+        self.path = [(touch.x, touch.y)]
         self.grp = InstructionGroup()
         self.line = None
         start = [touch.x, touch.y, touch.x + 0.01, touch.y]
@@ -570,6 +630,7 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
 
         self.canvas.add(self.grp)
         self.groups.append(self.grp)
+        self.history.append(("add", self.grp))
         self.cur = touch
         self.sm = (touch.x, touch.y)
         self.last_pt = self.sm
@@ -579,9 +640,13 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
     def on_touch_move(self, touch):
         if touch is not self.cur:
             return False
+        if self.erasing is not None:
+            self._erase_at(*touch.pos)
+            return True
         if self.tool == "shape":
             self._draw_shape(touch.x, touch.y)
             return True
+        self.path.append((touch.x, touch.y))
         a = 0.5  # yumuşatma: küçük = daha yumuşak
         sx = self.sm[0] + (touch.x - self.sm[0]) * a
         sy = self.sm[1] + (touch.y - self.sm[1]) * a
@@ -595,11 +660,19 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
     def on_touch_up(self, touch):
         if touch is not self.cur:
             return False
+        if self.erasing is not None:
+            if self.erasing[1]:
+                self.history.append(self.erasing)
+            self.erasing = None
+            self.cur = None
+            return True
         if self.tool == "shape":
             self._draw_shape(touch.x, touch.y)
+            self.paths[self.grp] = self._outline(touch.x, touch.y)
         else:
             self._add(self.sm)
             self._add(self.sm)
+            self.paths[self.grp] = self.path + [(touch.x, touch.y)]
         self.cur = None
         self.line = None
         self.grp = None
@@ -611,7 +684,7 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
         g.clear()
         g.add(Color(*cfg["color"], 1))
         x0, y0 = self.start
-        w = dp(cfg["size"])
+        w = dp(cfg["size"]) / self.zoom
         k = self.shape
         bx, by = min(x0, x), min(y0, y)
         bw, bh = max(abs(x - x0), 1), max(abs(y - y0), 1)
@@ -620,7 +693,7 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
         elif k == "arrow":
             g.add(Line(points=[x0, y0, x, y], width=w, cap="round"))
             ang = atan2(y - y0, x - x0)
-            hl = dp(14) + w * 2
+            hl = dp(14) / self.zoom + w * 2
             a1, a2 = ang + pi - 0.5, ang + pi + 0.5
             g.add(Line(points=[x + hl * cos(a1), y + hl * sin(a1), x, y,
                                x + hl * cos(a2), y + hl * sin(a2)],
@@ -662,12 +735,24 @@ class Board(StencilView):  # çizim tahta dışına taşmaz
             self.line.points = self.line.points + flat
 
     def undo(self):
-        if self.groups:
-            self.canvas.remove(self.groups.pop())
+        if not self.history:
+            return
+        kind, item = self.history.pop()
+        if kind == "add":
+            if item in self.groups:
+                self.canvas.remove(item)
+                self.groups.remove(item)
+        else:  # silineni geri getir
+            for g in item:
+                self.canvas.add(g)
+                self.groups.append(g)
 
     def clear(self):
-        while self.groups:
-            self.undo()
+        for g in self.groups:
+            self.canvas.remove(g)
+        self.groups = []
+        self.history = []
+        self.paths = {}
         self.erasers = []
 
 
@@ -2179,7 +2264,7 @@ class Toolbar(BoxLayout):
         self.minimized = False
         self.width = dp(116)
         self.head_h = dp(24)
-        self.grid_h = dp(4 * 44 + 3 * 4)
+        self.grid_h = dp(5 * 44 + 4 * 4)
         self.full_h = dp(12) + self.head_h + dp(4) + self.grid_h
         self.mini_h = dp(12) + self.head_h
         self.height = self.full_h
@@ -2227,6 +2312,7 @@ class Toolbar(BoxLayout):
         mk("clear", "trash", self.clear)
         mk("every", "globe", lambda: App.get_running_app().start_overlay())
         mk("set", "gear", self.open_settings)
+        mk("img", "image", lambda: App.get_running_app().toggle_image())
         self.add_widget(self.grid)
 
         self.opt = MiniPanel(self)
@@ -2269,6 +2355,9 @@ class Toolbar(BoxLayout):
         self.refresh()
 
     def refresh(self):
+        app = App.get_running_app()
+        if app is not None and getattr(app, "view", None) is not None:
+            app.update_view()
         for k in ("hand", "pen", "er", "shape"):
             dot = (tuple(self.settings[self.pen_tab]["color"])
                    if k == "pen" else None)
@@ -2344,13 +2433,126 @@ class ZekiKalemApp(App):
         self.settings = self.load_settings()
         self.overlay = None
         root = FloatLayout()
-        self.board = Board(self.settings)
-        root.add_widget(self.board)
+        self.board = Board(self.settings, size_hint=(None, None))
+        # Resim ve yazılar aynı kutuda: birlikte büyür, birlikte kayar
+        self.view = Scatter(size_hint=(None, None), do_rotation=False,
+                            do_translation=False, do_scale=False,
+                            scale_min=1.0, scale_max=6.0,
+                            auto_bring_to_front=False)
+        self.view.add_widget(self.board)
+        root.add_widget(self.view)
+        self.view.bind(transform=self._zoomed)
+        root.bind(size=self._fit)
         self.tb = Toolbar(self.board, self.settings, self.save_settings, root)
         root.add_widget(self.tb)
         root.bind(size=lambda *a: self.tb.clamp())
         Clock.schedule_once(self.place_tb, 0)
         return root
+
+    # ---- resim üzerine yazma --------------------------------------------
+    def _fit(self, root, size):
+        self.view.scale = 1.0
+        self.view.size = size
+        self.view.pos = (0, 0)
+        self.board.size = size
+
+    def _zoomed(self, *a):
+        v = self.view
+        self.board.zoom = v.scale
+        (x, y), (w, h) = v.bbox
+        nx = min(0, max(self.root.width - w, x))
+        ny = min(0, max(self.root.height - h, y))
+        if abs(nx - x) > 0.5 or abs(ny - y) > 0.5:
+            v.pos = (nx, ny)
+
+    def update_view(self):
+        on = self.board.image is not None and self.board.tool == "hand"
+        self.view.do_translation = (on, on)
+        self.view.do_scale = on
+
+    def toggle_image(self):
+        if self.board.image is None:
+            self.pick_image()
+            return
+        if self.board.groups:
+            self.tb.screenshot()  # kapatmadan önce yazıları kaydet
+        self.board.set_image(None)
+        self._fit(self.root, self.root.size)
+        self.update_view()
+
+    def open_image(self, path):
+        try:
+            tex = CoreImage(path, nocache=True).texture
+        except Exception as e:
+            flash(self.root, "Resim açılamadı: %s" % e)
+            return
+        self._fit(self.root, self.root.size)
+        self.board.set_image(tex)
+        self.tb.select("hand")
+        flash(self.root, "İki parmakla büyütün, sonra Kalem'i seçip yazın. "
+                         "Başka yere geçmek için yine oka basın.", 5)
+
+    def pick_image(self):
+        try:
+            from android import activity as p4a_act
+        except Exception:
+            self._file_chooser()
+            return
+
+        def on_result(req, res, data):
+            if req != 7312:
+                return
+            p4a_act.unbind(on_activity_result=on_result)
+            if res == -1 and data is not None:
+                self._load_uri(data.getData())
+
+        try:
+            Intent = J("android.content.Intent")
+            i = Intent(Intent.ACTION_GET_CONTENT)
+            i.setType("image/*")
+            p4a_act.bind(on_activity_result=on_result)
+            get_activity().startActivityForResult(i, 7312)
+        except Exception as e:
+            traceback.print_exc()
+            flash(self.root, "Galeri açılamadı: %s" % e)
+
+    @mainthread
+    def _load_uri(self, uri):
+        try:
+            stream = get_activity().getContentResolver().openInputStream(uri)
+            bmp = J("android.graphics.BitmapFactory").decodeStream(stream)
+            stream.close()
+            w, h = bmp.getWidth(), bmp.getHeight()
+            k = min(1.0, 2048.0 / max(w, h))
+            if k < 1:
+                bmp = J("android.graphics.Bitmap").createScaledBitmap(
+                    bmp, int(w * k), int(h * k), True)
+            path = os.path.join(self.user_data_dir, "acilan.png")
+            out = J("java.io.FileOutputStream")(path)
+            bmp.compress(J("android.graphics.Bitmap$CompressFormat").PNG,
+                         100, out)
+            out.close()
+            self.open_image(path)
+        except Exception as e:
+            traceback.print_exc()
+            flash(self.root, "Resim açılamadı: %s" % e)
+
+    def _file_chooser(self):  # Pydroid 3 için
+        from kivy.uix.filechooser import FileChooserListView
+        from kivy.uix.popup import Popup
+        start = "/storage/emulated/0"
+        fc = FileChooserListView(
+            path=start if os.path.isdir(start) else os.path.expanduser("~"),
+            filters=["*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG"])
+        pop = Popup(title="Resim seçin", content=fc)
+
+        def picked(w, selection, *a):
+            if selection:
+                pop.dismiss()
+                self.open_image(selection[0])
+
+        fc.bind(on_submit=picked)
+        pop.open()
 
     def place_tb(self, dt):
         self.tb.x = dp(8)
